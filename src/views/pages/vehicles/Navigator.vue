@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, onBeforeUnmount } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import api from '@/service/api'
 import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
 import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { useLayout } from '@/layout/composables/layout'
 
 const L = (Leaflet as any).default || Leaflet
 
 const toast = useToast()
+const { layoutState } = useLayout()
 
 const loading = ref(false)
 const itineraries = ref<any[]>([])
@@ -40,12 +42,20 @@ let destMarker: any = null
 let routeLayers: any = null
 
 onMounted(async () => {
+    // Auto-collapse sidebar to maximize map space
+    layoutState.staticMenuInactive = true
     initMap()
     try {
         vehicleTypes.value = await getVehicleTypeOptions()
     } catch (e) {
         console.error('Failed to load types', e)
     }
+})
+
+onBeforeUnmount(() => {
+    if (mapInstance) mapInstance.remove()
+    // Restore sidebar layout state
+    layoutState.staticMenuInactive = false
 })
 
 function initMap() {
@@ -56,7 +66,9 @@ function initMap() {
         
         mapInstance = L.map(mapContainer.value, { zoomControl: false }).setView(defaultCenter, 13)
         
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+        // Clearer standard OpenStreetMap map layer showing complete street and turn info
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
             attribution: '© OpenStreetMap contributors'
         }).addTo(mapInstance)
 

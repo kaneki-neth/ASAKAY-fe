@@ -9,6 +9,11 @@ import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
 const L = (Leaflet as any).default || Leaflet
+
+const viewDialog = ref(false)
+const selectedRecord = ref<any>({})
+const viewMapContainer = ref<HTMLElement | null>(null)
+let viewMapInstance: any = null
 const toast = useToast()
 const { hasPermission, fetchProfile } = usePermissions()
 const { confirmDelete } = useAppConfirm()
@@ -25,8 +30,8 @@ const filters = ref({
 const initialForm = {
     id: null,
     name: '',
-    latitude: 14.5995, // Manila Default
-    longitude: 120.9842,
+    latitude: null as number | null,
+    longitude: null as number | null,
     place_name: '',
     description: ''
 }
@@ -35,7 +40,11 @@ const form = ref({ ...initialForm })
 const errors = ref<Record<string, string>>({})
 const isCreate = ref(true)
 
-async function updatePlaceInfo(lat: number, lng: number) {
+async function updatePlaceInfo(lat: number | null, lng: number | null) {
+    if (lat === null || lng === null) {
+        form.value.place_name = ''
+        return
+    }
     try {
         const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {
             headers: { 'Accept-Language': 'en' }
@@ -74,57 +83,95 @@ onMounted(async () => {
     loadData()
 })
 
+function placeMarker(lat: number, lng: number) {
+    form.value.latitude = lat
+    form.value.longitude = lng
+
+    if (!markerInstance) {
+        markerInstance = L.marker([lat, lng], { 
+            draggable: true,
+            icon: L.divIcon({
+                className: 'custom-stop-marker',
+                html: '<div style="background-color: #1e3a8a; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.2);"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            })
+        }).addTo(mapInstance)
+
+        markerInstance.on('dragend', async (event: any) => {
+            const position = event.target.getLatLng()
+            form.value.latitude = position.lat
+            form.value.longitude = position.lng
+            await updatePlaceInfo(position.lat, position.lng)
+        })
+    } else {
+        markerInstance.setLatLng([lat, lng])
+    }
+}
+
+function removeMarker() {
+    if (markerInstance) {
+        mapInstance.removeLayer(markerInstance)
+        markerInstance = null
+    }
+    form.value.latitude = null
+    form.value.longitude = null
+    form.value.place_name = ''
+}
+
 function initMap() {
     if (mapInstance) return
 
-    mapInstance = L.map(mapContainer.value!, { zoomControl: false }).setView([form.value.latitude, form.value.longitude], 13)
+    const defaultCenter: [number, number] = [14.5995, 120.9842]
+    const center: [number, number] = (form.value.latitude !== null && form.value.longitude !== null)
+        ? [form.value.latitude, form.value.longitude]
+        : defaultCenter
+
+    mapInstance = L.map(mapContainer.value!, { zoomControl: false }).setView(center, 13)
     
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    // Clearer standard OpenStreetMap map layer showing complete street and turn info
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
         attribution: '© OpenStreetMap contributors'
     }).addTo(mapInstance)
 
-    markerInstance = L.marker([form.value.latitude, form.value.longitude], { 
-        draggable: true,
-        icon: L.divIcon({
-            className: 'custom-stop-marker',
-            html: '<div style="background-color: #1e3a8a; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.2);"></div>',
-            iconSize: [16, 16],
-            iconAnchor: [8, 8]
-        })
-    }).addTo(mapInstance)
+    if (form.value.latitude !== null && form.value.longitude !== null) {
+        placeMarker(form.value.latitude, form.value.longitude)
+    }
 
-    if (isCreate.value && form.value.latitude === 14.5995 && navigator.geolocation) {
+    if (isCreate.value && form.value.latitude === null && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
             (position) => {
                 const { latitude, longitude } = position.coords
-                form.value.latitude = latitude
-                form.value.longitude = longitude
-                updateMarker()
+                placeMarker(latitude, longitude)
                 updatePlaceInfo(latitude, longitude)
+                mapInstance?.setView([latitude, longitude], 15)
             }
         )
     }
 
-    markerInstance.on('dragend', async (event: any) => {
-        const position = event.target.getLatLng()
-        form.value.latitude = position.lat
-        form.value.longitude = position.lng
-        await updatePlaceInfo(position.lat, position.lng)
-    })
-
     mapInstance.on('click', async (event: any) => {
         const position = event.latlng
-        form.value.latitude = position.lat
-        form.value.longitude = position.lng
-        markerInstance?.setLatLng(position)
+        placeMarker(position.lat, position.lng)
         await updatePlaceInfo(position.lat, position.lng)
     })
 }
 
 function updateMarker() {
-    const latlng = L.latLng(form.value.latitude, form.value.longitude)
-    markerInstance?.setLatLng(latlng)
-    mapInstance?.setView(latlng, 15)
+    if (form.value.latitude !== null && form.value.longitude !== null) {
+        const latlng = L.latLng(form.value.latitude, form.value.longitude)
+        if (!markerInstance) {
+            placeMarker(form.value.latitude, form.value.longitude)
+        } else {
+            markerInstance.setLatLng(latlng)
+        }
+        mapInstance?.setView(latlng, 15)
+    } else {
+        if (markerInstance) {
+            mapInstance.removeLayer(markerInstance)
+            markerInstance = null
+        }
+    }
 }
 
 function openNew() {
@@ -171,6 +218,9 @@ function cleanupMap() {
 function validate() {
     errors.value = {}
     if (!form.value.name?.trim()) errors.value.name = 'Name is required'
+    if (form.value.latitude === null || form.value.longitude === null) {
+        errors.value.location = 'Please select a location on the map'
+    }
     return Object.keys(errors.value).length === 0
 }
 
@@ -210,6 +260,44 @@ function confirmDeleteRow(data: any) {
         },
         successMessage: 'Stop deleted'
     })
+}
+
+function viewRecord(data: any) {
+    selectedRecord.value = { ...data }
+    viewDialog.value = true
+    nextTick(() => {
+        initViewMap()
+    })
+}
+
+function initViewMap() {
+    if (!viewMapContainer.value || viewMapInstance) return
+    const lat = parseFloat(selectedRecord.value.latitude)
+    const lng = parseFloat(selectedRecord.value.longitude)
+    const center: [number, number] = [lat, lng]
+
+    viewMapInstance = L.map(viewMapContainer.value, { zoomControl: false }).setView(center, 15)
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(viewMapInstance)
+
+    L.marker(center, {
+        icon: L.divIcon({
+            className: 'custom-stop-marker',
+            html: '<div style="background-color: #ba1a1a; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.2);"></div>',
+            iconSize: [16, 16],
+            iconAnchor: [8, 8]
+        })
+    }).addTo(viewMapInstance)
+}
+
+function cleanupViewMap() {
+    if (viewMapInstance) {
+        viewMapInstance.remove()
+        viewMapInstance = null
+    }
 }
 </script>
 
@@ -262,15 +350,12 @@ function confirmDeleteRow(data: any) {
                     </template>
                 </Column>
 
-                <Column header="Actions" class="w-32 text-right">
+                <Column header="Actions" class="w-40 text-right">
                     <template #body="{ data }">
-                        <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button @click="editRecord(data)" class="text-on-surface-variant hover:text-primary p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">edit</span>
-                            </button>
-                            <button v-if="hasPermission('stop.delete')" @click="confirmDeleteRow(data)" class="text-on-surface-variant hover:text-error p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">delete</span>
-                            </button>
+                        <div class="flex gap-2 justify-start">
+                            <Button icon="pi pi-eye" outlined @click="viewRecord(data)" title="View Stop" />
+                            <Button icon="pi pi-pencil" outlined severity="success" @click="editRecord(data)" title="Edit Stop" />
+                            <Button v-if="hasPermission('stop.delete')" icon="pi pi-trash" outlined severity="danger" @click="confirmDeleteRow(data)" title="Delete Stop" />
                         </div>
                     </template>
                 </Column>
@@ -279,7 +364,7 @@ function confirmDeleteRow(data: any) {
 
         <Dialog v-model:visible="dialog" :header="isCreate ? 'New Transport Stop' : 'Edit Transport Stop'" :modal="true" :dismissableMask="true" @hide="cleanupMap" class="p-fluid sm:w-[900px]">
             <div class="grid grid-cols-12 gap-6 mt-4">
-                <div class="col-span-12 lg:col-span-5 space-y-5">
+                <div class="col-span-12 lg:col-span-5 flex flex-col gap-4">
                     <div class="space-y-1">
                         <label class="text-sm font-medium">Stop Name</label>
                         <InputText v-model="form.name" :class="{'p-invalid': errors.name}" placeholder="e.g. Market Plaza" />
@@ -291,30 +376,40 @@ function confirmDeleteRow(data: any) {
                         <div class="p-3 bg-surface-container-low border border-outline-variant rounded-lg">
                             <p class="text-xs text-on-surface-variant leading-relaxed">{{ form.place_name || 'Pick a point on the map to resolve address...' }}</p>
                         </div>
+                        <small v-if="errors.location" class="p-error">{{ errors.location }}</small>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-4">
-                        <div class="space-y-1">
-                            <label class="text-[10px] font-bold text-outline uppercase">Latitude</label>
-                            <InputText :value="form.latitude.toFixed(6)" readonly class="!bg-surface-container font-mono text-xs" />
-                        </div>
-                        <div class="space-y-1">
-                            <label class="text-[10px] font-bold text-outline uppercase">Longitude</label>
-                            <InputText :value="form.longitude.toFixed(6)" readonly class="!bg-surface-container font-mono text-xs" />
-                        </div>
+                    <div class="space-y-1 flex-1 flex flex-col">
+                        <label class="text-sm font-medium">Notes & Landmarks</label>
+                        <Textarea v-model="form.description" rows="4" placeholder="e.g., Near the green bank building, major street corner, or visible landmark..." class="flex-1 min-h-[100px]" />
                     </div>
 
-                    <div class="space-y-1">
-                        <label class="text-sm font-medium">Notes</label>
-                        <Textarea v-model="form.description" rows="3" autoResize placeholder="Optional details..." />
+                    <!-- Commuter Guidance Card -->
+                    <div class="p-3 bg-primary/5 border border-primary/10 rounded-xl flex gap-3 text-xs text-primary">
+                        <span class="material-symbols-outlined text-[18px] shrink-0">info</span>
+                        <div>
+                            <p class="font-semibold mb-0.5">Commuter Guidance</p>
+                            <p class="leading-relaxed">Stops serve as routing nodes. Notes describing precise locations or landmarks help commuters locate the exact pick-up/drop-off point.</p>
+                        </div>
                     </div>
                 </div>
 
                 <div class="col-span-12 lg:col-span-7 flex flex-col gap-2">
-                    <label class="text-sm font-medium flex justify-between items-center">
-                        <span>Precise Location</span>
-                        <span class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
-                    </label>
+                    <div class="flex justify-between items-center">
+                        <label class="text-sm font-medium">Precise Location</label>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
+                            <button 
+                                v-if="form.latitude !== null && form.longitude !== null"
+                                type="button" 
+                                @click="removeMarker" 
+                                class="text-[10px] text-red-500 hover:bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded transition-colors flex items-center gap-1 font-medium cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-[12px]">delete_sweep</span>
+                                Remove Marker
+                            </button>
+                        </div>
+                    </div>
                     <div class="relative flex-1 min-h-[400px] border border-outline-variant rounded-xl overflow-hidden shadow-inner bg-inverse-surface">
                         <div ref="mapContainer" class="absolute inset-0 z-0"></div>
                         
@@ -334,6 +429,45 @@ function confirmDeleteRow(data: any) {
                 <div class="flex justify-end gap-2 pt-4 border-t border-outline-variant mt-4">
                     <Button label="Cancel" icon="pi pi-times" text @click="dialog = false" />
                     <Button label="Save Stop" icon="pi pi-check" :loading="dialogLoading" @click="saveRecord" class="px-6" />
+                </div>
+            </template>
+        </Dialog>
+
+        <Dialog v-model:visible="viewDialog" header="Transport Stop Details" :modal="true" :dismissableMask="true" @hide="cleanupViewMap" class="p-fluid sm:w-[900px]">
+            <div class="grid grid-cols-12 gap-6 mt-4">
+                <div class="col-span-12 lg:col-span-5 flex flex-col gap-4">
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Stop Name</label>
+                        <p class="text-lg font-bold text-on-surface">{{ selectedRecord.name || '-' }}</p>
+                    </div>
+                    
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Address Reference</label>
+                        <div class="p-3 bg-surface-container-low border border-outline-variant rounded-lg">
+                            <p class="text-xs text-on-surface-variant leading-relaxed">{{ selectedRecord.address || '-' }}</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Notes & Landmarks</label>
+                        <div class="p-3 bg-surface-container-low border border-outline-variant rounded-lg min-h-[80px]">
+                            <p class="text-xs text-on-surface-variant leading-relaxed whitespace-pre-wrap">{{ selectedRecord.description || '-' }}</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Coordinates</label>
+                        <span class="font-mono text-xs text-outline">{{ selectedRecord.latitude }}, {{ selectedRecord.longitude }}</span>
+                    </div>
+                </div>
+
+                <div class="col-span-12 lg:col-span-7 relative border border-outline-variant rounded-xl overflow-hidden min-h-[350px]">
+                    <div ref="viewMapContainer" class="absolute inset-0 z-0"></div>
+                </div>
+            </div>
+            <template #footer>
+                <div class="flex justify-end gap-2">
+                    <Button label="Close" icon="pi pi-times" text @click="viewDialog = false" />
                 </div>
             </template>
         </Dialog>

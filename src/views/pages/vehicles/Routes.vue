@@ -1,12 +1,23 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { FilterMatchMode } from '@primevue/core/api'
 import { useToast } from 'primevue/usetoast'
-import { listRoutes, deleteRoute } from '@/service/vehicles/routes'
+import { listRoutes, deleteRoute, getRoute } from '@/service/vehicles/routes'
 import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
 import { usePermissions } from '@/composables/usePermissions'
 import { useAppConfirm } from '@/composables/useAppConfirm'
 import { useRouter } from 'vue-router'
+import * as Leaflet from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+
+const L = (Leaflet as any).default || Leaflet
+
+const viewDialog = ref(false)
+const selectedRecord = ref<any>({})
+const viewMapContainer = ref<HTMLElement | null>(null)
+let viewMapInstance: any = null
+let viewPolylineLayer: any = null
+let viewMarkers: any[] = []
 
 const toast = useToast()
 const router = useRouter()
@@ -59,6 +70,69 @@ function confirmDeleteRow(data: any) {
         },
         successMessage: 'Route deleted'
     })
+}
+
+async function viewRecord(data: any) {
+    selectedRecord.value = { ...data }
+    viewDialog.value = true
+    
+    // Load full route details (including polyline and stops)
+    try {
+        const fullData = await getRoute(data.id)
+        selectedRecord.value = fullData
+        nextTick(() => {
+            initViewMap()
+        })
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load route details' })
+        viewDialog.value = false
+    }
+}
+
+function initViewMap() {
+    if (!viewMapContainer.value || viewMapInstance) return
+    
+    const polylinePoints = selectedRecord.value.polyline || []
+    const stops = selectedRecord.value.stops || []
+    const color = selectedRecord.value.color || '#006a69'
+    
+    const defaultCenter: [number, number] = [14.5995, 120.9842]
+    const center = polylinePoints.length > 0 ? [polylinePoints[0].lat, polylinePoints[0].lng] : defaultCenter
+    
+    viewMapInstance = L.map(viewMapContainer.value, { zoomControl: false }).setView(center, 13)
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(viewMapInstance)
+    
+    if (polylinePoints.length > 0) {
+        const latlngs = polylinePoints.map((p: any) => [p.lat, p.lng])
+        viewPolylineLayer = L.polyline(latlngs, { color: color, weight: 6, opacity: 0.8 }).addTo(viewMapInstance)
+        viewMapInstance.fitBounds(viewPolylineLayer.getBounds(), { padding: [30, 30] })
+    }
+    
+    stops.forEach((stop: any, idx: number) => {
+        const sm = L.marker([stop.latitude, stop.longitude], {
+            icon: L.divIcon({
+                className: 'custom-stop-marker',
+                html: `<div style="background-color: ${color}; width: 18px; height: 18px; border-radius: 50%; border: 2px solid white; display: flex; align-items: center; justify-content: center; color: white; font-size: 9px; font-weight: bold; box-shadow: 0 0 6px rgba(0,0,0,0.2);">${idx + 1}</div>`,
+                iconSize: [18, 18],
+                iconAnchor: [9, 9]
+            })
+        }).addTo(viewMapInstance)
+        sm.bindTooltip(stop.name)
+        viewMarkers.push(sm)
+    })
+}
+
+function cleanupViewMap() {
+    if (viewMapInstance) {
+        viewMapInstance.remove()
+        viewMapInstance = null
+        viewPolylineLayer = null
+        viewMarkers = []
+    }
 }
 
 const getIcon = (name: string) => {
@@ -131,20 +205,78 @@ const getIcon = (name: string) => {
                     </template>
                 </Column>
 
-                <Column header="Actions" class="w-32 text-right">
+                <Column header="Actions" class="w-40 text-right">
                     <template #body="{ data }">
-                        <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button @click="editRecord(data)" class="text-on-surface-variant hover:text-primary p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">edit</span>
-                            </button>
-                            <button v-if="hasPermission('route.delete')" @click="confirmDeleteRow(data)" class="text-on-surface-variant hover:text-error p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">delete</span>
-                            </button>
+                        <div class="flex gap-2 justify-start">
+                            <Button icon="pi pi-eye" outlined @click="viewRecord(data)" title="View Route" />
+                            <Button icon="pi pi-pencil" outlined severity="success" @click="editRecord(data)" title="Edit Route" />
+                            <Button v-if="hasPermission('route.delete')" icon="pi pi-trash" outlined severity="danger" @click="confirmDeleteRow(data)" title="Delete Route" />
                         </div>
                     </template>
                 </Column>
             </AppDataTable>
         </div>
+
+        <Dialog v-model:visible="viewDialog" header="Route Details" :modal="true" :dismissableMask="true" @hide="cleanupViewMap" class="p-fluid sm:w-[950px]">
+            <div class="grid grid-cols-12 gap-6 mt-4">
+                <div class="col-span-12 lg:col-span-4 flex flex-col gap-4">
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Route ID</label>
+                            <span class="font-mono text-xs bg-surface-container px-2 py-1 rounded border border-outline-variant/50 inline-block">{{ selectedRecord.code || '-' }}</span>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Mode</label>
+                            <div class="flex items-center gap-1.5 text-on-surface-variant">
+                                <span class="material-symbols-outlined text-[18px]">{{ getIcon(selectedRecord.vehicle_type?.name) }}</span>
+                                <span class="text-xs font-bold">{{ selectedRecord.vehicle_type?.name || '-' }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Route Name</label>
+                        <div class="flex items-center gap-2">
+                            <div class="w-2.5 h-6 rounded-full" :style="{ backgroundColor: selectedRecord.color || '#ddd' }"></div>
+                            <span class="text-lg font-bold text-on-surface leading-tight">{{ selectedRecord.name || '-' }}</span>
+                        </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Status</label>
+                        <span 
+                            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium text-[10px] uppercase tracking-wider border w-fit"
+                            :class="selectedRecord.status === 'active' ? 'bg-success/5 border-success/20 text-success' : 'bg-outline-variant/10 border-outline-variant text-on-surface-variant'"
+                        >
+                            {{ selectedRecord.status || '-' }}
+                        </span>
+                    </div>
+
+                    <div class="space-y-2 flex-1 flex flex-col">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Stop Sequence ({{ selectedRecord.stops?.length || 0 }} Stops)</label>
+                        <div class="flex-1 overflow-y-auto max-h-[220px] pr-1 custom-scrollbar space-y-2 border border-outline-variant rounded-xl p-3 bg-surface-container-low">
+                            <div v-if="!selectedRecord.stops?.length" class="text-center py-6 text-xs text-on-surface-variant">No stops assigned to this route.</div>
+                            <div v-else v-for="(stop, idx) in selectedRecord.stops" :key="stop.id" class="flex items-center gap-2 p-2 bg-surface-container-lowest border border-outline-variant rounded-lg">
+                                <div class="w-5 h-5 rounded-full bg-primary/5 flex items-center justify-center text-[10px] font-bold text-primary border border-primary/20 shrink-0">{{ Number(idx) + 1 }}</div>
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[11px] font-bold text-on-surface truncate leading-none">{{ stop.name }}</p>
+                                    <p class="text-[8px] text-on-surface-variant truncate opacity-60 mt-0.5">{{ stop.address }}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-span-12 lg:col-span-8 relative border border-outline-variant rounded-xl overflow-hidden min-h-[400px]">
+                    <div ref="viewMapContainer" class="absolute inset-0 z-0"></div>
+                </div>
+            </div>
+            <template #footer>
+                <div class="flex justify-end gap-2">
+                    <Button label="Close" icon="pi pi-times" text @click="viewDialog = false" />
+                </div>
+            </template>
+        </Dialog>
     </div>
 </template>
 
@@ -154,5 +286,19 @@ const getIcon = (name: string) => {
 }
 :deep(.p-datatable-tbody > tr) {
     cursor: pointer;
+}
+:deep(.custom-stop-marker) {
+    background: transparent;
+    border: none;
+}
+.custom-scrollbar::-webkit-scrollbar {
+    width: 4px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: var(--p-outline-variant);
+    border-radius: 10px;
 }
 </style>

@@ -6,6 +6,7 @@ import { createRoute, getRoute, updateRoute } from '@/service/vehicles/routes'
 import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
 import { listStops } from '@/service/vehicles/stops'
 import { usePermissions } from '@/composables/usePermissions'
+import { useLayout } from '@/layout/composables/layout'
 import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -14,12 +15,15 @@ const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const { fetchProfile } = usePermissions()
+const { layoutState } = useLayout()
 
 const id = computed(() => route.params.id as string | undefined)
 const isCreate = computed(() => !id.value)
 const loading = ref(false)
 const saving = ref(false)
 const snapToRoad = ref(true)
+const isLoop = ref(false)
+const isPathArchitectExpanded = ref(true)
 
 const vehicleTypes = ref<any[]>([])
 const availableStops = ref<any[]>([])
@@ -66,7 +70,20 @@ async function loadData() {
                 polyline: data.polyline || [],
                 stops: data.stops || []
             }
-            userClicks.value = data.polyline || []
+            userClicks.value = [...(data.polyline || [])]
+            
+            // Auto-detect closed loop routes on load
+            if (userClicks.value.length > 1) {
+                const first = userClicks.value[0]
+                const last = userClicks.value[userClicks.value.length - 1]
+                if (first && last) {
+                    const isClosed = Math.abs(first.lat - last.lat) < 0.0001 && Math.abs(first.lng - last.lng) < 0.0001
+                    if (isClosed) {
+                        isLoop.value = true
+                        userClicks.value.pop()
+                    }
+                }
+            }
         }
     } catch (e) {
         toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load data' })
@@ -77,12 +94,16 @@ async function loadData() {
 }
 
 onMounted(async () => {
+    // Auto-collapse sidebar to maximize map space
+    layoutState.staticMenuInactive = true
     await fetchProfile()
     loadData()
 })
 
 onBeforeUnmount(() => {
     if (mapInstance) mapInstance.remove()
+    // Restore sidebar layout state
+    layoutState.staticMenuInactive = false
 })
 
 function initMap() {
@@ -90,16 +111,29 @@ function initMap() {
 
     const defaultCenter: any = [14.5995, 120.9842]
     const initialCenter: any = form.value.polyline.length > 0 
-        ? [form.value.polyline[0].lat, form.value.polyline[0].lng]
+        ? [form.value.polyline[0]?.lat ?? 14.5995, form.value.polyline[0]?.lng ?? 120.9842]
         : defaultCenter
 
     mapInstance = L.map(mapContainer.value, { zoomControl: false }).setView(initialCenter, 13)
     
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+    // Clearer standard OpenStreetMap map layer showing complete street and turn info
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
         attribution: '© OpenStreetMap contributors'
     }).addTo(mapInstance)
 
     polylineLayer = L.polyline([], { color: form.value.color, weight: 5, opacity: 0.8 }).addTo(mapInstance)
+
+    // Handle clicking directly on the polyline to insert intermediate draggable control anchors
+    polylineLayer.on('click', async (e: any) => {
+        L.DomEvent.stopPropagation(e)
+        const clickedLatLng = e.latlng
+        if (userClicks.value.length >= 2) {
+            const insertIdx = findClosestSegmentIndex(clickedLatLng, userClicks.value)
+            userClicks.value.splice(insertIdx, 0, { lat: clickedLatLng.lat, lng: clickedLatLng.lng })
+            await recalculatePath()
+        }
+    })
 
     mapInstance.on('click', async (e: any) => {
         const newPoint = { lat: e.latlng.lat, lng: e.latlng.lng }
@@ -110,23 +144,59 @@ function initMap() {
     updateMapElements()
 }
 
+function dist2(v: { lat: number, lng: number }, w: { lat: number, lng: number }): number {
+    return Math.pow(v.lat - w.lat, 2) + Math.pow(v.lng - w.lng, 2)
+}
+
+function distToSegment(p: { lat: number, lng: number }, v: { lat: number, lng: number }, w: { lat: number, lng: number }): number {
+    const l2 = dist2(v, w)
+    if (l2 === 0) return dist2(p, v)
+    let t = ((p.lat - v.lat) * (w.lat - v.lat) + (p.lng - v.lng) * (w.lng - v.lng)) / l2
+    t = Math.max(0, Math.min(1, t))
+    return Math.sqrt(dist2(p, { lat: v.lat + t * (w.lat - v.lat), lng: v.lng + t * (w.lng - v.lng) }))
+}
+
+function findClosestSegmentIndex(latlng: { lat: number, lng: number }, points: { lat: number, lng: number }[]): number {
+    if (points.length < 2) return points.length
+    let minD = Infinity
+    let insertIdx = points.length
+
+    for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i]
+        const p2 = points[i + 1]
+        if (p1 && p2) {
+            const d = distToSegment(latlng, p1, p2)
+            if (d < minD) {
+                minD = d
+                insertIdx = i + 1
+            }
+        }
+    }
+    return insertIdx
+}
+
 async function recalculatePath() {
-    if (userClicks.value.length < 2) {
-        form.value.polyline = [...userClicks.value]
+    const pathPoints = [...userClicks.value]
+    if (isLoop.value && pathPoints.length > 1 && pathPoints[0]) {
+        pathPoints.push(pathPoints[0])
+    }
+
+    if (pathPoints.length < 2) {
+        form.value.polyline = [...pathPoints]
     } else if (!snapToRoad.value) {
-        form.value.polyline = [...userClicks.value]
+        form.value.polyline = [...pathPoints]
     } else {
         try {
-            const coords = userClicks.value.map(p => `${p.lng},${p.lat}`).join(';')
+            const coords = pathPoints.map(p => `${p.lng},${p.lat}`).join(';')
             const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson`)
             const data = await res.json()
             if (data.routes?.length > 0) {
                 form.value.polyline = data.routes[0].geometry.coordinates.map((c: any) => ({ lat: c[1], lng: c[0] }))
             } else {
-                form.value.polyline = [...userClicks.value]
+                form.value.polyline = [...pathPoints]
             }
         } catch (e) {
-            form.value.polyline = [...userClicks.value]
+            form.value.polyline = [...pathPoints]
         }
     }
     updateMapElements()
@@ -152,10 +222,39 @@ function updateMapElements() {
                 iconAnchor: [6, 6]
             })
         }).addTo(mapInstance)
+        
         m.on('dragend', async (ev: any) => {
             userClicks.value[index] = { lat: ev.target.getLatLng().lat, lng: ev.target.getLatLng().lng }
             await recalculatePath()
         })
+
+        // Double-click to remove anchor point immediately
+        m.on('dblclick', async () => {
+            userClicks.value.splice(index, 1)
+            await recalculatePath()
+        })
+
+        // Popup with a click-to-delete button
+        m.bindPopup(() => {
+            const container = document.createElement('div')
+            container.className = 'p-1 flex flex-col gap-1'
+            
+            const title = document.createElement('div')
+            title.innerText = `Anchor #${index + 1}`
+            title.className = 'text-[10px] font-bold text-slate-500 uppercase'
+            container.appendChild(title)
+
+            const btn = document.createElement('button')
+            btn.innerText = 'Delete Anchor'
+            btn.className = 'mt-1 px-2 py-1 text-[10px] bg-red-500 hover:bg-red-600 text-white rounded cursor-pointer font-bold border-none transition-colors'
+            btn.onclick = async () => {
+                userClicks.value.splice(index, 1)
+                await recalculatePath()
+            }
+            container.appendChild(btn)
+            return container
+        })
+
         pointMarkers.push(m)
     })
 
@@ -190,11 +289,18 @@ function detectSuggestedStops() {
     })
 }
 
+function focusStop(stop: any) {
+    if (mapInstance && stop.latitude && stop.longitude) {
+        mapInstance.setView([stop.latitude, stop.longitude], 16)
+    }
+}
+
 function addStop(stop: any) {
     if (!form.value.stops.find(s => s.id === stop.id)) {
         form.value.stops.push(stop)
         updateMapElements()
         detectSuggestedStops()
+        focusStop(stop)
     }
 }
 
@@ -288,14 +394,14 @@ const getIcon = (name: string) => {
                     </div>
 
                     <div class="space-y-2">
-                        <div v-for="(stop, idx) in form.stops" :key="stop.id" class="flex items-center gap-3 p-3 bg-surface-container-lowest border border-outline-variant rounded-lg group hover:border-primary/40 transition-all">
+                        <div v-for="(stop, idx) in form.stops" :key="stop.id" @click="focusStop(stop)" class="flex items-center gap-3 p-3 bg-surface-container-lowest border border-outline-variant rounded-lg group hover:border-primary/40 transition-all cursor-pointer">
                             <div class="w-6 h-6 rounded-full bg-primary/5 flex items-center justify-center text-[10px] font-bold text-primary border border-primary/20">{{ idx + 1 }}</div>
                             <div class="flex-1 min-w-0">
                                 <p class="text-xs font-bold text-on-surface truncate">{{ stop.name }}</p>
                                 <p class="text-[9px] text-on-surface-variant truncate opacity-60">{{ stop.address }}</p>
                             </div>
                             <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <button @click="form.stops.splice(idx, 1); updateMapElements(); detectSuggestedStops()" class="p-1 hover:text-error transition-colors">
+                                <button @click.stop="form.stops.splice(idx, 1); updateMapElements(); detectSuggestedStops()" class="p-1 hover:text-error transition-colors">
                                     <span class="material-symbols-outlined text-[16px]">close</span>
                                 </button>
                             </div>
@@ -342,25 +448,42 @@ const getIcon = (name: string) => {
             
             <!-- Technical HUD Overlay -->
             <div class="absolute top-6 left-6 z-10 space-y-4">
-                <div class="bg-white/95 backdrop-blur-sm border border-outline-variant p-4 rounded-xl shadow-lg max-w-xs pointer-events-auto">
-                    <div class="flex items-center gap-2 text-primary mb-1">
-                        <span class="material-symbols-outlined text-[18px]">polyline</span>
-                        <h4 class="text-xs font-bold uppercase tracking-wide">Path Architect</h4>
-                    </div>
-                    <p class="text-[10px] text-on-surface-variant leading-relaxed">Click on the map to define route anchors. The system will auto-align to road networks.</p>
-                    
-                    <div class="mt-4 flex items-center justify-between pt-3 border-t border-outline-variant/30">
-                        <div class="flex items-center gap-2">
-                            <ToggleSwitch v-model="snapToRoad" @change="recalculatePath" />
-                            <span class="text-[10px] font-bold text-on-surface uppercase">Road-Snap</span>
+                <div class="technical-hud border border-outline-variant p-4 rounded-xl shadow-lg w-80 pointer-events-auto transition-all duration-300">
+                    <div class="flex items-center justify-between cursor-pointer select-none gap-4 whitespace-nowrap" @click="isPathArchitectExpanded = !isPathArchitectExpanded">
+                        <div class="flex items-center gap-2 text-primary whitespace-nowrap">
+                            <span class="material-symbols-outlined text-[18px]">polyline</span>
+                            <h4 class="text-xs font-bold uppercase tracking-wide whitespace-nowrap">Path Architect</h4>
                         </div>
-                        <div class="flex gap-2">
-                            <button @click="userClicks.pop(); recalculatePath()" :disabled="userClicks.length === 0" class="w-8 h-8 rounded border border-outline-variant flex items-center justify-center hover:bg-surface-container text-on-surface disabled:opacity-30">
-                                <span class="material-symbols-outlined text-[18px]">undo</span>
-                            </button>
-                            <button @click="userClicks = []; recalculatePath()" :disabled="userClicks.length === 0" class="w-8 h-8 rounded border border-outline-variant flex items-center justify-center hover:bg-surface-container text-error disabled:opacity-30">
-                                <span class="material-symbols-outlined text-[18px]">delete_sweep</span>
-                            </button>
+                        <button type="button" class="text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center p-0.5 rounded-full hover:bg-surface-container">
+                            <span class="material-symbols-outlined text-[18px] transition-transform duration-300" :class="{ 'rotate-180': !isPathArchitectExpanded }">expand_less</span>
+                        </button>
+                    </div>
+                    
+                    <div v-show="isPathArchitectExpanded" class="mt-3 space-y-3 animate-fadein">
+                        <p class="text-[10px] text-on-surface-variant leading-relaxed">
+                            Click the map to add anchors. The path auto-aligns to roads. 
+                            <strong>Tip:</strong> Click directly on the route line to insert a new draggable anchor.
+                        </p>
+                        
+                        <div class="mt-4 pt-3 border-t border-outline-variant/30 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <ToggleSwitch v-model="snapToRoad" @change="recalculatePath" />
+                                    <span class="text-[10px] font-bold text-on-surface uppercase">Road-Snap</span>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button @click="userClicks.pop(); recalculatePath()" :disabled="userClicks.length === 0" class="w-8 h-8 rounded border border-outline-variant flex items-center justify-center hover:bg-surface-container text-on-surface disabled:opacity-30" title="Undo Last Anchor">
+                                        <span class="material-symbols-outlined text-[18px]">undo</span>
+                                    </button>
+                                    <button @click="userClicks = []; recalculatePath()" :disabled="userClicks.length === 0" class="w-8 h-8 rounded border border-outline-variant flex items-center justify-center hover:bg-surface-container text-error disabled:opacity-30" title="Clear Path">
+                                        <span class="material-symbols-outlined text-[18px]">delete_sweep</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <ToggleSwitch v-model="isLoop" @change="recalculatePath" />
+                                <span class="text-[10px] font-bold text-on-surface uppercase">Loop Route (Connect Ends)</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -411,5 +534,13 @@ const getIcon = (name: string) => {
 .custom-scrollbar::-webkit-scrollbar-thumb {
     background: var(--p-outline-variant);
     border-radius: 10px;
+}
+.technical-hud {
+    background-color: rgba(255, 255, 255, 0.35) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+}
+:global(.app-dark) .technical-hud {
+    background-color: rgba(30, 30, 30, 0.45) !important;
 }
 </style>

@@ -95,5 +95,6 @@ To maintain UI/UX consistency across the application, **always** prioritize usin
 - **Empty Values:** Always use a dash (`"-"`) as the default display value for empty strings, nulls, or undefined fields in tables and detail views. Never leave a field completely empty (e.g., use `{{ data.field || '-' }}`).
 - **Future Components:** Before creating any new UI component (e.g., Modals, Drawers, Pickers, Wrappers), check if a shared version exists.
  If the component is likely to be reused, it **must** be implemented as a shared component in `src/components/` or a shared composable in `src/composables/`.
+- **Button Styling & Component Uniformity:** Always use PrimeVue's `<Button>` component with the `outlined` style and corresponding theme severity colors (e.g., `severity="success"` for edit/pencil actions, `severity="danger"` for delete/trash actions, and default/primary for view/eye actions) inside DataTables and views. Avoid using raw HTML `<button>` or inconsistent button designs to maintain system-wide UX uniformity.
 
 When implementing a new module, check `src/components/` and `src/composables/` for existing patterns before creating local ones. AI agents must strictly follow these established standards for all future tasks.
