@@ -142,6 +142,18 @@ function initMap() {
     })
 
     updateMapElements()
+
+    if (isCreate.value && form.value.polyline.length === 0 && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const { latitude, longitude } = position.coords
+                mapInstance?.setView([latitude, longitude], 15)
+            },
+            (error) => {
+                console.error('Failed to get current location on load:', error)
+            }
+        )
+    }
 }
 
 function dist2(v: { lat: number, lng: number }, w: { lat: number, lng: number }): number {
@@ -332,6 +344,64 @@ const getIcon = (name: string) => {
     if (n.includes('ferry')) return 'directions_boat';
     return 'route';
 };
+
+let currentLocationMarker: any = null
+
+function locateUser() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const { latitude, longitude } = position.coords
+                mapInstance?.setView([latitude, longitude], 15)
+                
+                if (currentLocationMarker) {
+                    currentLocationMarker.setLatLng([latitude, longitude])
+                } else {
+                    currentLocationMarker = L.marker([latitude, longitude], {
+                        icon: L.divIcon({
+                            className: 'current-location-marker',
+                            html: '<div style="background-color: #3b82f6; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(59, 130, 246, 0.5);"></div>',
+                            iconSize: [14, 14],
+                            iconAnchor: [7, 7]
+                        })
+                    }).addTo(mapInstance)
+                    currentLocationMarker.bindTooltip('Your Current Location')
+                }
+                
+                toast.add({
+                    severity: 'success',
+                    summary: 'Location Found',
+                    detail: 'Centered map to your current location.',
+                    life: 3000
+                })
+            },
+            (error) => {
+                let detailMsg = 'Could not retrieve your location.'
+                if (error.code === error.PERMISSION_DENIED) {
+                    detailMsg = 'Location access permission denied by browser.'
+                } else if (error.code === error.POSITION_UNAVAILABLE) {
+                    detailMsg = 'Location position unavailable.'
+                } else if (error.code === error.TIMEOUT) {
+                    detailMsg = 'Location request timed out.'
+                }
+                toast.add({
+                    severity: 'error',
+                    summary: 'Location Error',
+                    detail: detailMsg,
+                    life: 3000
+                })
+            },
+            { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+        )
+    } else {
+        toast.add({
+            severity: 'warn',
+            summary: 'Not Supported',
+            detail: 'Geolocation is not supported by your browser.',
+            life: 3000
+        })
+    }
+}
 </script>
 
 <template>
@@ -502,6 +572,9 @@ const getIcon = (name: string) => {
                 <button @click="mapInstance?.zoomOut()" class="w-10 h-10 bg-white border border-outline-variant flex items-center justify-center rounded-lg hover:bg-surface-container shadow-sm text-on-surface transition-colors">
                     <span class="material-symbols-outlined">remove</span>
                 </button>
+                <button @click="locateUser" type="button" class="w-10 h-10 bg-white border border-outline-variant flex items-center justify-center rounded-lg hover:bg-surface-container shadow-sm text-primary transition-colors" title="Locate Current Location">
+                    <span class="material-symbols-outlined text-[20px]">my_location</span>
+                </button>
             </div>
         </main>
     </div>
@@ -522,6 +595,10 @@ const getIcon = (name: string) => {
     border: none;
 }
 :deep(.custom-stop) {
+    background: transparent;
+    border: none;
+}
+:deep(.current-location-marker) {
     background: transparent;
     border: none;
 }

@@ -7,3 +7,6 @@
 | 2026-06-03 | Config | Medium | Environment Variables Setup | Created `.env` file and updated `api.ts` to use `VITE_API_BASE_URL` for backend connectivity. |
 | 2026-08-05 | Design | High | Button & Layout Uniformity | Documented rule that all table actions and visual controls must use PrimeVue's `<Button>` components with standardized outlined style and severities to ensure UX consistency. |
 | 2026-08-05 | Workflow | Medium | No Build On Task Finish | Do NOT execute `npm run build` command after every task completion to save time and user approvals, unless specifically requested. |
+| 2026-08-05 | Map Features | High | Geolocation Integration | Added a floating geolocation button to Stops creation, Route Form, and Navigator views. Centers new route creation maps to the user's current location on load. |
+
+

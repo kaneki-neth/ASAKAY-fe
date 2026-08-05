@@ -157,6 +157,49 @@ function initMap() {
     })
 }
 
+function locateUser() {
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            async (position) => {
+                const { latitude, longitude } = position.coords
+                placeMarker(latitude, longitude)
+                await updatePlaceInfo(latitude, longitude)
+                mapInstance?.setView([latitude, longitude], 15)
+                toast.add({
+                    severity: 'success',
+                    summary: 'Location Found',
+                    detail: 'Centered map to your current location.',
+                    life: 3000
+                })
+            },
+            (error) => {
+                let detailMsg = 'Could not retrieve your location.'
+                if (error.code === error.PERMISSION_DENIED) {
+                    detailMsg = 'Location access permission denied by browser.'
+                } else if (error.code === error.POSITION_UNAVAILABLE) {
+                    detailMsg = 'Location position unavailable.'
+                } else if (error.code === error.TIMEOUT) {
+                    detailMsg = 'Location request timed out.'
+                }
+                toast.add({
+                    severity: 'error',
+                    summary: 'Location Error',
+                    detail: detailMsg,
+                    life: 3000
+                })
+            },
+            { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+        )
+    } else {
+        toast.add({
+            severity: 'warn',
+            summary: 'Not Supported',
+            detail: 'Geolocation is not supported by your browser.',
+            life: 3000
+        })
+    }
+}
+
 function updateMarker() {
     if (form.value.latitude !== null && form.value.longitude !== null) {
         const latlng = L.latLng(form.value.latitude, form.value.longitude)
@@ -415,6 +458,9 @@ function cleanupViewMap() {
                         
                         <!-- Map Zoom Controls -->
                         <div class="absolute bottom-4 right-4 flex flex-col gap-2 z-10">
+                            <button @click="locateUser" type="button" class="w-8 h-8 bg-white border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-primary shadow-sm" title="Locate Current Location">
+                                <span class="material-symbols-outlined text-[18px]">my_location</span>
+                            </button>
                             <button @click="mapInstance?.zoomIn()" class="w-8 h-8 bg-white border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-on-surface shadow-sm">
                                 <span class="material-symbols-outlined text-[18px]">add</span>
                             </button>
@@ -479,6 +525,10 @@ function cleanupViewMap() {
     font-family: 'Geist', sans-serif;
 }
 :deep(.custom-stop-marker) {
+    background: transparent;
+    border: none;
+}
+:deep(.current-location-marker) {
     background: transparent;
     border: none;
 }

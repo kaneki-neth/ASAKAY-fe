@@ -10,3 +10,6 @@
 | 2026-08-05 | Navigator Map Upgrade | Navigator Module | Upgraded the map layer in the Route Explorer (Navigator) view to standard OSM tiles for clearer street levels and names during pathfinding visualization. |
 | 2026-08-05 | Sidebar Auto-Collapse | Navigation Layout | Implemented automatic menu sidebar collapsing on enter and restoration on exit for the Route Form (Create/Edit) and Navigator pages. |
 | 2026-08-05 | Detail View Modals | Transport Modules | Implemented read-only detail modals for both Transport Stops and Routes (with leaflet map visualization) and replaced native table buttons with standard outlined PrimeVue Buttons for design uniformity. |
+| 2026-08-05 | Geolocation Support | Transport Modules | Added a floating geolocation button to Stops creation/editing map, Route creation/editing map, and Navigator map. Additionally, set the default map center for new route creation directly to the user's current location on load. |
+
+

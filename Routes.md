@@ -9,7 +9,8 @@ The Routes Module is the core intelligence of the ASAKAY platform. It transforms
    * Usage: They act as "nodes" in the transport network. A stop can belong to multiple routes (e.g., a busy intersection might be a stop for 5     
      different Jeepney lines).
    * Data Entry: When you create a stop, the system uses Reverse Geocoding to suggest a name based on the map pointer, but admins can override this 
-     with local names like "Green Building Gate" or "Market Corner".
+     with local names like "Green Building Gate" or "Market Corner". A floating geolocation button is provided to center the map on the user's current physical coordinates and automatically resolve the address reference.
+
 
   ---
 
