@@ -116,9 +116,9 @@ function initViewMap() {
         const sm = L.marker([stop.latitude, stop.longitude], {
             icon: L.divIcon({
                 className: 'custom-stop-marker',
-                html: `<div style="background-color: ${color}; width: 18px; height: 18px; border-radius: 50%; border: 2px solid white; display: flex; align-items: center; justify-content: center; color: white; font-size: 9px; font-weight: bold; box-shadow: 0 0 6px rgba(0,0,0,0.2);">${idx + 1}</div>`,
-                iconSize: [18, 18],
-                iconAnchor: [9, 9]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 30]
             })
         }).addTo(viewMapInstance)
         sm.bindTooltip(stop.name)

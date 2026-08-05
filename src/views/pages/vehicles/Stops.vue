@@ -40,6 +40,58 @@ const form = ref({ ...initialForm })
 const errors = ref<Record<string, string>>({})
 const isCreate = ref(true)
 
+import AutoComplete from 'primevue/autocomplete'
+import { watch } from 'vue'
+
+const stopSearchQuery = ref<any>(null)
+const stopSuggestions = ref<any[]>([])
+
+watch(() => form.value.place_name, (newVal) => {
+    stopSearchQuery.value = newVal || null
+}, { immediate: true })
+
+watch(stopSearchQuery, (newVal) => {
+    if (!newVal) {
+        removeMarker()
+    }
+})
+
+async function searchStopLocation(event: any) {
+    const query = event.query
+    if (!query || query.length < 3) {
+        stopSuggestions.value = []
+        return
+    }
+    try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=ph`, {
+            headers: { 'Accept-Language': 'en' }
+        })
+        const data = await res.json()
+        stopSuggestions.value = data.map((item: any) => ({
+            display_name: item.display_name,
+            lat: parseFloat(item.lat),
+            lng: parseFloat(item.lon)
+        }))
+    } catch (e) {
+        console.error('Stop geocoding search error:', e)
+        stopSuggestions.value = []
+    }
+}
+
+function onSelectStopLocation(event: any) {
+    const item = event.value
+    if (item && item.lat && item.lng) {
+        placeMarker(item.lat, item.lng)
+        form.value.place_name = item.display_name
+        
+        if (!form.value.name) {
+            form.value.name = item.display_name.split(',')[0]
+        }
+        
+        mapInstance?.setView([item.lat, item.lng], 15)
+    }
+}
+
 async function updatePlaceInfo(lat: number | null, lng: number | null) {
     if (lat === null || lng === null) {
         form.value.place_name = ''
@@ -92,9 +144,9 @@ function placeMarker(lat: number, lng: number) {
             draggable: true,
             icon: L.divIcon({
                 className: 'custom-stop-marker',
-                html: '<div style="background-color: #1e3a8a; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.2);"></div>',
-                iconSize: [16, 16],
-                iconAnchor: [8, 8]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 30]
             })
         }).addTo(mapInstance)
 
@@ -329,9 +381,9 @@ function initViewMap() {
     L.marker(center, {
         icon: L.divIcon({
             className: 'custom-stop-marker',
-            html: '<div style="background-color: #ba1a1a; width: 16px; height: 16px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.2);"></div>',
-            iconSize: [16, 16],
-            iconAnchor: [8, 8]
+            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 30]
         })
     }).addTo(viewMapInstance)
 }
@@ -416,9 +468,17 @@ function cleanupViewMap() {
                     
                     <div class="space-y-1">
                         <label class="text-sm font-medium">Address Reference</label>
-                        <div class="p-3 bg-surface-container-low border border-outline-variant rounded-lg">
-                            <p class="text-xs text-on-surface-variant leading-relaxed">{{ form.place_name || 'Pick a point on the map to resolve address...' }}</p>
-                        </div>
+                        <AutoComplete 
+                            v-model="stopSearchQuery" 
+                            :suggestions="stopSuggestions" 
+                            optionLabel="display_name" 
+                            placeholder="Type to search address or click map..." 
+                            @complete="searchStopLocation" 
+                            @item-select="onSelectStopLocation"
+                            showClear
+                            class="w-full text-xs"
+                            inputClass="w-full text-xs text-on-surface border border-outline-variant rounded-lg p-2.5 focus:outline-none focus:border-primary"
+                        />
                         <small v-if="errors.location" class="p-error">{{ errors.location }}</small>
                     </div>
 

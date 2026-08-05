@@ -18,6 +18,101 @@ const selectedItinerary = ref<any>(null)
 
 const origin = ref<{ lat: number, lng: number, name?: string } | null>(null)
 const destination = ref<{ lat: number, lng: number, name?: string } | null>(null)
+const shouldFocusDestination = ref(false)
+
+import AutoComplete from 'primevue/autocomplete'
+import { watch } from 'vue'
+
+const originSearchQuery = ref<any>(null)
+const destinationSearchQuery = ref<any>(null)
+const originSuggestions = ref<any[]>([])
+const destinationSuggestions = ref<any[]>([])
+
+watch(origin, (newVal) => {
+    if (newVal) {
+        originSearchQuery.value = newVal.name || `${newVal.lat.toFixed(4)}, ${newVal.lng.toFixed(4)}`
+    } else {
+        originSearchQuery.value = null
+    }
+}, { immediate: true })
+
+watch(destination, (newVal) => {
+    if (newVal) {
+        destinationSearchQuery.value = newVal.name || `${newVal.lat.toFixed(4)}, ${newVal.lng.toFixed(4)}`
+    } else {
+        destinationSearchQuery.value = null
+    }
+}, { immediate: true })
+
+watch(originSearchQuery, (newVal) => {
+    if (!newVal) {
+        origin.value = null
+        if (originMarker) {
+            originMarker.remove()
+            originMarker = null
+        }
+        itineraries.value = []
+        selectedItinerary.value = null
+        routeLayers?.clearLayers()
+    }
+})
+
+watch(destinationSearchQuery, (newVal) => {
+    if (!newVal) {
+        destination.value = null
+        if (destMarker) {
+            destMarker.remove()
+            destMarker = null
+        }
+        itineraries.value = []
+        selectedItinerary.value = null
+        routeLayers?.clearLayers()
+    }
+})
+
+async function searchOrigin(event: any) {
+    const query = event.query
+    originSuggestions.value = await searchLocationsApi(query)
+}
+
+async function searchDestination(event: any) {
+    const query = event.query
+    destinationSuggestions.value = await searchLocationsApi(query)
+}
+
+async function searchLocationsApi(query: string) {
+    if (!query || query.length < 3) return []
+    try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5&countrycodes=ph`, {
+            headers: { 'Accept-Language': 'en' }
+        })
+        const data = await res.json()
+        return data.map((item: any) => ({
+            display_name: item.display_name,
+            lat: parseFloat(item.lat),
+            lng: parseFloat(item.lon)
+        }))
+    } catch (e) {
+        console.error('Geocoding error:', e)
+        return []
+    }
+}
+
+function onSelectOrigin(event: any) {
+    const item = event.value
+    if (item && item.lat && item.lng) {
+        setOrigin(item.lat, item.lng, item.display_name)
+        mapInstance?.setView([item.lat, item.lng], 15)
+    }
+}
+
+function onSelectDestination(event: any) {
+    const item = event.value
+    if (item && item.lat && item.lng) {
+        setDestination(item.lat, item.lng, item.display_name)
+        mapInstance?.setView([item.lat, item.lng], 15)
+    }
+}
 
 const vehicleTypes = ref<any[]>([])
 const selectedTypeIds = ref<number[]>([])
@@ -95,41 +190,48 @@ function initMap() {
     }
 }
 
-async function setOrigin(lat: number, lng: number) {
-    origin.value = { lat, lng, name: 'Loading address...' }
+async function setOrigin(lat: number, lng: number, preResolvedName?: string) {
+    origin.value = { lat, lng, name: preResolvedName || 'Loading address...' }
     if (originMarker) originMarker.remove()
     originMarker = L.marker([lat, lng], {
         icon: L.divIcon({
             className: 'custom-anchor-icon',
-            html: '<div style="background-color: #1e3a8a; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.3);"></div>',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7]
+            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 30]
         })
     }).addTo(mapInstance)
     
-    origin.value.name = await reverseGeocode(lat, lng)
+    if (!preResolvedName) {
+        origin.value.name = await reverseGeocode(lat, lng)
+    }
     checkAndNavigate()
 }
 
-async function setDestination(lat: number, lng: number) {
-    destination.value = { lat, lng, name: 'Loading address...' }
+async function setDestination(lat: number, lng: number, preResolvedName?: string) {
+    destination.value = { lat, lng, name: preResolvedName || 'Loading address...' }
     if (destMarker) destMarker.remove()
     destMarker = L.marker([lat, lng], {
         icon: L.divIcon({
             className: 'custom-anchor-icon',
-            html: '<div style="background-color: #ba1a1a; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.3);"></div>',
-            iconSize: [14, 14],
-            iconAnchor: [7, 7]
+            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+            iconSize: [30, 30],
+            iconAnchor: [15, 30]
         })
     }).addTo(mapInstance)
     
-    destination.value.name = await reverseGeocode(lat, lng)
+    if (!preResolvedName) {
+        destination.value.name = await reverseGeocode(lat, lng)
+    }
+    shouldFocusDestination.value = true
+    mapInstance?.setView([lat, lng], 15)
     checkAndNavigate()
 }
 
 function resetPoints() {
     origin.value = null
     destination.value = null
+    shouldFocusDestination.value = false
     if (originMarker) originMarker.remove()
     if (destMarker) destMarker.remove()
     itineraries.value = []
@@ -148,16 +250,16 @@ function swapPoints() {
     
     if (originMarker) originMarker.setIcon(L.divIcon({
         className: 'custom-anchor-icon',
-        html: '<div style="background-color: #1e3a8a; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.3);"></div>',
-        iconSize: [14, 14],
-        iconAnchor: [7, 7]
+        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 30]
     }))
     
     if (destMarker) destMarker.setIcon(L.divIcon({
         className: 'custom-anchor-icon',
-        html: '<div style="background-color: #ba1a1a; width: 14px; height: 14px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 5px rgba(0,0,0,0.3);"></div>',
-        iconSize: [14, 14],
-        iconAnchor: [7, 7]
+        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+        iconSize: [30, 30],
+        iconAnchor: [15, 30]
     }))
     
     checkAndNavigate()
@@ -226,7 +328,12 @@ function drawItinerary(iti: any) {
     })
 
     if (bounds.length > 0) {
-        mapInstance.fitBounds(bounds, { padding: [50, 50] })
+        if (shouldFocusDestination.value && destination.value) {
+            mapInstance.setView([destination.value.lat, destination.value.lng], 15)
+            shouldFocusDestination.value = false
+        } else {
+            mapInstance.fitBounds(bounds, { padding: [50, 50] })
+        }
     }
 }
 
@@ -309,18 +416,22 @@ function locateUser() {
 
                 <!-- Point Inputs -->
                 <div class="space-y-4">
-                    <div class="relative">
-                        <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-1 block">Origin</label>
-                        <div class="relative">
-                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-primary text-[18px]" style="font-variation-settings: 'FILL' 1;">trip_origin</span>
-                            <input 
-                                type="text" 
-                                :value="origin?.name" 
-                                readonly 
-                                placeholder="Select on map..."
-                                class="w-full pl-10 pr-4 py-2.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors cursor-default"
-                            >
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <span class="material-symbols-outlined text-primary text-[14px]" style="font-variation-settings: 'FILL' 1;">trip_origin</span>
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Origin</label>
                         </div>
+                        <AutoComplete 
+                            v-model="originSearchQuery" 
+                            :suggestions="originSuggestions" 
+                            optionLabel="display_name" 
+                            placeholder="Search starting point..." 
+                            @complete="searchOrigin" 
+                            @item-select="onSelectOrigin"
+                            showClear
+                            class="w-full"
+                            inputClass="w-full pl-3 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors"
+                        />
                     </div>
 
                     <div class="flex justify-center -my-3.5 relative z-10">
@@ -329,33 +440,37 @@ function locateUser() {
                         </button>
                     </div>
 
-                    <div class="relative">
-                        <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-1 block">Destination</label>
-                        <div class="relative">
-                            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-error text-[18px]" style="font-variation-settings: 'FILL' 1;">location_on</span>
-                            <input 
-                                type="text" 
-                                :value="destination?.name" 
-                                readonly 
-                                placeholder="Select on map..."
-                                class="w-full pl-10 pr-4 py-2.5 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors cursor-default"
-                            >
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-1.5 mb-1">
+                            <span class="material-symbols-outlined text-error text-[14px]" style="font-variation-settings: 'FILL' 1;">location_on</span>
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Destination</label>
                         </div>
+                        <AutoComplete 
+                            v-model="destinationSearchQuery" 
+                            :suggestions="destinationSuggestions" 
+                            optionLabel="display_name" 
+                            placeholder="Search destination..." 
+                            @complete="searchDestination" 
+                            @item-select="onSelectDestination"
+                            showClear
+                            class="w-full"
+                            inputClass="w-full pl-3 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors"
+                        />
                     </div>
                 </div>
 
                 <!-- Transport Filters -->
                 <div class="space-y-2">
-                    <h3 class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Transport Mode</h3>
+                    <span class="font-bold text-on-surface text-lg block m-0 p-0 leading-none">Transport Mode</span>
                     <div class="flex flex-wrap gap-2">
                         <button 
                             v-for="type in vehicleTypes" 
                             :key="type.id"
                             @click="toggleType(type.id)"
-                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-medium transition-all"
+                            class="flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-bold transition-all"
                             :class="selectedTypeIds.includes(type.id) ? 'bg-primary/10 border-primary text-primary' : 'bg-surface border-outline-variant text-on-surface-variant hover:bg-surface-container-low'"
                         >
-                            <span class="material-symbols-outlined text-[16px]">{{ getIcon(type.name) }}</span>
+                            <span class="material-symbols-outlined text-[14px]">{{ getIcon(type.name) }}</span>
                             {{ type.name }}
                         </button>
                     </div>
@@ -390,7 +505,7 @@ function locateUser() {
                         
                         <div v-if="selectedItinerary === iti" class="mt-4 space-y-4 pt-4 border-t border-outline-variant/30">
                             <div v-for="(seg, sidx) in iti.segments" :key="sidx" class="flex gap-3 relative">
-                                <div v-if="sidx < iti.segments.length - 1" class="absolute left-2.5 top-6 bottom-[-16px] w-0.5 border-l-2 border-dashed border-outline-variant"></div>
+                                <div v-if="Number(sidx) < iti.segments.length - 1" class="absolute left-2.5 top-6 bottom-[-16px] w-0.5 border-l-2 border-dashed border-outline-variant"></div>
                                 <div class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 z-10 shadow-sm"
                                      :style="{ backgroundColor: seg.type === 'walk' ? '#f4f3fa' : seg.route_color, color: seg.type === 'walk' ? '#757682' : 'white' }">
                                     <span class="material-symbols-outlined text-[12px] font-bold">
@@ -434,7 +549,7 @@ function locateUser() {
             <div ref="mapContainer" class="w-full h-full z-0"></div>
             
             <!-- Map Overlay UI -->
-            <div v-if="!origin" class="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+            <!-- <div v-if="!origin" class="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
                 <div class="bg-primary/95 text-white px-5 py-2.5 rounded-full shadow-lg border border-white/20 text-xs font-bold flex items-center gap-2 backdrop-blur-sm">
                     <span class="material-symbols-outlined text-[18px]">trip_origin</span>
                     SELECT ORIGIN ON MAP
@@ -445,7 +560,7 @@ function locateUser() {
                     <span class="material-symbols-outlined text-[18px]">location_on</span>
                     SELECT DESTINATION ON MAP
                 </div>
-            </div>
+            </div> -->
 
             <!-- Map Controls -->
             <div class="absolute top-6 right-6 flex flex-col gap-2 z-10">

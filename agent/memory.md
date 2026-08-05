@@ -8,5 +8,8 @@
 | 2026-08-05 | Design | High | Button & Layout Uniformity | Documented rule that all table actions and visual controls must use PrimeVue's `<Button>` components with standardized outlined style and severities to ensure UX consistency. |
 | 2026-08-05 | Workflow | Medium | No Build On Task Finish | Do NOT execute `npm run build` command after every task completion to save time and user approvals, unless specifically requested. |
 | 2026-08-05 | Map Features | High | Geolocation Integration | Added a floating geolocation button to Stops creation, Route Form, and Navigator views. Centers new route creation maps to the user's current location on load. |
+| 2026-08-06 | Geocoding Search | High | Autocomplete Search Integration | Integrated AutoComplete fields on Navigator/Stops. Enabled clear buttons, fixed select events, map auto-focusing on destination, matched Transport Mode header style, and replaced all circular stop/coordinate markers with premium SVG teardrop pins. |
+
+
 
 
