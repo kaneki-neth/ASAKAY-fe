@@ -11,7 +11,8 @@
 | 2026-08-05 | Sidebar Auto-Collapse | Navigation Layout | Implemented automatic menu sidebar collapsing on enter and restoration on exit for the Route Form (Create/Edit) and Navigator pages. |
 | 2026-08-05 | Detail View Modals | Transport Modules | Implemented read-only detail modals for both Transport Stops and Routes (with leaflet map visualization) and replaced native table buttons with standard outlined PrimeVue Buttons for design uniformity. |
 | 2026-08-05 | Geolocation Support | Transport Modules | Added a floating geolocation button to Stops creation/editing map, Route creation/editing map, and Navigator map. Additionally, set the default map center for new route creation directly to the user's current location on load. |
-| 2026-08-06 | Autocomplete Search | Transport Modules | Integrated AutoComplete fields on Navigator/Stops with OSM Geocoding. Added clear buttons, select event fixes, auto-focus, matched text sizes, fixed type error, and upgraded all circular map markers and stop markers to premium SVG teardrop pins. |
+| 2026-08-06 | Autocomplete Search | Transport Modules | Integrated AutoComplete fields on Navigator/Stops with OSM Geocoding. Added clear buttons, select event fixes, auto-focus, matched text sizes, fixed type error, upgraded all circular map markers to premium SVG teardrop pins, and implemented Coordinates Fallback ("Pin at lat, lng") for geocoder loading/fails. |
+
 
 
 

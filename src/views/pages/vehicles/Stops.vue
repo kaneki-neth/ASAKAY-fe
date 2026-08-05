@@ -97,12 +97,15 @@ async function updatePlaceInfo(lat: number | null, lng: number | null) {
         form.value.place_name = ''
         return
     }
+    // Immediate feedback with coordinate pin fallback
+    form.value.place_name = `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}`
+    
     try {
         const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {
             headers: { 'Accept-Language': 'en' }
         })
         const data = await res.json()
-        const address = data.display_name || 'Selected Location'
+        const address = data.display_name || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}`
         
         form.value.place_name = address
         
@@ -110,7 +113,7 @@ async function updatePlaceInfo(lat: number | null, lng: number | null) {
             form.value.name = address.split(',')[0]
         }
     } catch (e) {
-        form.value.place_name = `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+        form.value.place_name = `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}`
     }
 }
 
@@ -288,7 +291,7 @@ function editRecord(data: any) {
         name: data.name,
         latitude: parseFloat(data.latitude),
         longitude: parseFloat(data.longitude),
-        place_name: data.address || 'Loading address...',
+        place_name: data.address || `Pin at ${parseFloat(data.latitude).toFixed(4)}, ${parseFloat(data.longitude).toFixed(4)}`,
         description: data.description || ''
     }
     errors.value = {}

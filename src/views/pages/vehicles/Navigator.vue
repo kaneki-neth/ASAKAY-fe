@@ -123,9 +123,9 @@ async function reverseGeocode(lat: number, lng: number) {
             headers: { 'Accept-Language': 'en' }
         })
         const data = await res.json()
-        return data.display_name || 'Selected Location'
+        return data.display_name || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}`
     } catch (e) {
-        return `${lat.toFixed(4)}, ${lng.toFixed(4)}`
+        return `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}`
     }
 }
 
@@ -191,7 +191,7 @@ function initMap() {
 }
 
 async function setOrigin(lat: number, lng: number, preResolvedName?: string) {
-    origin.value = { lat, lng, name: preResolvedName || 'Loading address...' }
+    origin.value = { lat, lng, name: preResolvedName || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}` }
     if (originMarker) originMarker.remove()
     originMarker = L.marker([lat, lng], {
         icon: L.divIcon({
@@ -203,13 +203,16 @@ async function setOrigin(lat: number, lng: number, preResolvedName?: string) {
     }).addTo(mapInstance)
     
     if (!preResolvedName) {
-        origin.value.name = await reverseGeocode(lat, lng)
+        const resolved = await reverseGeocode(lat, lng)
+        if (resolved) {
+            origin.value = { ...origin.value, name: resolved }
+        }
     }
     checkAndNavigate()
 }
 
 async function setDestination(lat: number, lng: number, preResolvedName?: string) {
-    destination.value = { lat, lng, name: preResolvedName || 'Loading address...' }
+    destination.value = { lat, lng, name: preResolvedName || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}` }
     if (destMarker) destMarker.remove()
     destMarker = L.marker([lat, lng], {
         icon: L.divIcon({
@@ -221,7 +224,10 @@ async function setDestination(lat: number, lng: number, preResolvedName?: string
     }).addTo(mapInstance)
     
     if (!preResolvedName) {
-        destination.value.name = await reverseGeocode(lat, lng)
+        const resolved = await reverseGeocode(lat, lng)
+        if (resolved) {
+            destination.value = { ...destination.value, name: resolved }
+        }
     }
     shouldFocusDestination.value = true
     mapInstance?.setView([lat, lng], 15)
