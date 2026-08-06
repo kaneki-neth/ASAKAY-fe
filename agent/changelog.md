@@ -12,6 +12,12 @@
 | 2026-08-05 | Detail View Modals | Transport Modules | Implemented read-only detail modals for both Transport Stops and Routes (with leaflet map visualization) and replaced native table buttons with standard outlined PrimeVue Buttons for design uniformity. |
 | 2026-08-05 | Geolocation Support | Transport Modules | Added a floating geolocation button to Stops creation/editing map, Route creation/editing map, and Navigator map. Additionally, set the default map center for new route creation directly to the user's current location on load. |
 | 2026-08-06 | Autocomplete Search | Transport Modules | Integrated AutoComplete fields on Navigator/Stops with OSM Geocoding. Added clear buttons, select event fixes, auto-focus, matched text sizes, fixed type error, upgraded all circular map markers to premium SVG teardrop pins, and implemented Coordinates Fallback ("Pin at lat, lng") for geocoder loading/fails. |
+| 2026-08-07 | Renamed Transports to Vehicles | Vehicle Management | Replaced inconsistent user-facing naming of 'Transport/Transports' with 'Vehicle/Vehicles' on the Vehicles page, Vehicle Types page, and Dashboard overview. Fixed compile and unused import errors. |
+| 2026-08-07 | Refactored Vehicles Form to Modal | Vehicle Management | Refactored the vehicle creation and editing form from a right-aligned Sidebar Drawer to a Dialog modal, aligning it with other creation flows in the system (e.g. Roles, Stops, Vehicle Types). |
+| 2026-08-07 | Added Action Buttons | Vehicle Management | Replaced raw HTML buttons hidden behind hover states with standard outlined PrimeVue `<Button>` components (Edit/Delete in Vehicle Types; View/Edit/Delete in Vehicles) for consistent UX. |
+| 2026-08-07 | Associated Vehicles with Routes | Route Management | Added vehicle dropdown selection on Route creation/editing, populated dynamically based on the selected vehicle type. Renamed 'Mode' to 'Type' in form headers, list headers, and detail views. |
+| 2026-08-07 | Start & End Stop Indicators | Route Management | Added Start & End stop indicators to Routes. Colored start stops green and end stops red on both map components, added a Start & End Stops column to the routes table, and displayed them clearly in the detail modal and stop sequence editor. |
+| 2026-08-07 | Set Route Code Optional | Route Management | Removed frontend validation requiring route code during creation and editing, allowing routes to be saved without a code. |
 
 
 

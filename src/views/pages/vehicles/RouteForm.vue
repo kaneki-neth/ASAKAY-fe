@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, nextTick, onBeforeUnmount } from 'vue'
+import { ref, onMounted, computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { createRoute, getRoute, updateRoute } from '@/service/vehicles/routes'
-import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
+import { getVehicleTypeOptions, listVehicles } from '@/service/vehicles/vehicles'
 import { listStops } from '@/service/vehicles/stops'
 import { usePermissions } from '@/composables/usePermissions'
 import { useLayout } from '@/layout/composables/layout'
@@ -26,6 +26,7 @@ const isLoop = ref(false)
 const isPathArchitectExpanded = ref(true)
 
 const vehicleTypes = ref<any[]>([])
+const vehiclesList = ref<any[]>([])
 const availableStops = ref<any[]>([])
 const suggestedStops = ref<any[]>([])
 
@@ -33,6 +34,7 @@ const form = ref({
     name: '',
     code: '',
     vehicle_type_id: null as number | null,
+    vehicle_id: null as number | null,
     color: '#006a69',
     status: 'active',
     polyline: [] as { lat: number, lng: number }[],
@@ -41,6 +43,32 @@ const form = ref({
 
 const userClicks = ref<{ lat: number, lng: number }[]>([])
 const errors = ref<Record<string, string>>({})
+
+async function fetchVehiclesForType() {
+    if (!form.value.vehicle_type_id) {
+        vehiclesList.value = []
+        form.value.vehicle_id = null
+        return
+    }
+
+    try {
+        vehiclesList.value = await listVehicles({
+            vehicle_type_id: form.value.vehicle_type_id,
+            status: 'active',
+            per_page: 100
+        })
+    } catch (e) {
+        console.error('Failed to fetch vehicles', e)
+        vehiclesList.value = []
+    }
+}
+
+watch(() => form.value.vehicle_type_id, async (newTypeId, oldTypeId) => {
+    if (oldTypeId !== undefined && oldTypeId !== null) {
+        form.value.vehicle_id = null
+    }
+    await fetchVehiclesForType()
+})
 
 // Map related
 const mapContainer = ref<HTMLElement | null>(null)
@@ -65,6 +93,7 @@ async function loadData() {
                 name: data.name,
                 code: data.code,
                 vehicle_type_id: data.vehicle_type_id,
+                vehicle_id: data.vehicle_id,
                 color: data.color || '#006a69',
                 status: data.status,
                 polyline: data.polyline || [],
@@ -273,10 +302,13 @@ function updateMapElements() {
     stopMarkers.forEach(m => m.remove())
     stopMarkers = []
     form.value.stops.forEach((stop, idx) => {
+        const isStart = idx === 0
+        const isEnd = idx === form.value.stops.length - 1
+        const pinColor = isStart ? '#10B981' : isEnd ? '#EF4444' : color
         const sm = L.marker([stop.latitude, stop.longitude], {
             icon: L.divIcon({
                 className: 'custom-stop',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${pinColor}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
                 iconSize: [30, 30],
                 iconAnchor: [15, 30]
             })
@@ -319,7 +351,6 @@ function addStop(stop: any) {
 async function save() {
     errors.value = {}
     if (!form.value.name?.trim()) errors.value.name = 'Name is required'
-    if (!form.value.code?.trim()) errors.value.code = 'Code is required'
     if (!form.value.vehicle_type_id) errors.value.vehicle_type_id = 'Type is required'
     if (Object.keys(errors.value).length > 0) return
 
@@ -424,9 +455,14 @@ function locateUser() {
                             <InputText v-model="form.code" class="w-full !py-1.5 font-mono text-xs" placeholder="R01" :class="{'p-invalid': errors.code}" />
                         </div>
                         <div class="col-span-8 space-y-1">
-                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Mode</label>
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Type</label>
                             <Select v-model="form.vehicle_type_id" :options="vehicleTypes" optionLabel="name" optionValue="id" placeholder="Select Type" class="w-full !py-0 text-xs" />
                         </div>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Vehicle</label>
+                        <Select v-model="form.vehicle_id" :options="vehiclesList" optionLabel="name" optionValue="id" placeholder="Select Vehicle" class="w-full !py-0 text-xs" :disabled="!form.vehicle_type_id" showClear />
                     </div>
 
                     <div class="space-y-1">
@@ -465,10 +501,25 @@ function locateUser() {
 
                     <div class="space-y-2">
                         <div v-for="(stop, idx) in form.stops" :key="stop.id" @click="focusStop(stop)" class="flex items-center gap-3 p-3 bg-surface-container-lowest border border-outline-variant rounded-lg group hover:border-primary/40 transition-all cursor-pointer">
-                            <div class="w-6 h-6 rounded-full bg-primary/5 flex items-center justify-center text-[10px] font-bold text-primary border border-primary/20">{{ idx + 1 }}</div>
+                            <div 
+                                class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold border shrink-0"
+                                :class="idx === 0 ? 'bg-success/10 text-success border-success/30' : 
+                                        idx === form.stops.length - 1 ? 'bg-error/10 text-error border-error/30' : 
+                                        'bg-primary/5 text-primary border-primary/20'"
+                            >
+                                {{ idx + 1 }}
+                            </div>
                             <div class="flex-1 min-w-0">
-                                <p class="text-xs font-bold text-on-surface truncate">{{ stop.name }}</p>
-                                <p class="text-[9px] text-on-surface-variant truncate opacity-60">{{ stop.address }}</p>
+                                <div class="flex items-center gap-2">
+                                    <p class="text-xs font-bold text-on-surface truncate">{{ stop.name }}</p>
+                                    <Tag 
+                                        v-if="idx === 0 || idx === form.stops.length - 1"
+                                        :value="idx === 0 ? 'Start' : 'End'"
+                                        :severity="idx === 0 ? 'success' : 'danger'"
+                                        class="text-[8px] px-1 py-0 leading-none h-fit shrink-0 uppercase"
+                                    />
+                                </div>
+                                <p class="text-[9px] text-on-surface-variant truncate opacity-60 mt-0.5">{{ stop.address }}</p>
                             </div>
                             <div class="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                 <button @click.stop="form.stops.splice(idx, 1); updateMapElements(); detectSuggestedStops()" class="p-1 hover:text-error transition-colors">

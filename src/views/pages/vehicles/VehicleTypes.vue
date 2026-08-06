@@ -83,10 +83,10 @@ async function saveRecord() {
     try {
         if (isCreate.value) {
             await createVehicleType(form.value)
-            toast.add({ severity: 'success', summary: 'Created', detail: 'Transport type created' })
+            toast.add({ severity: 'success', summary: 'Created', detail: 'Vehicle type created' })
         } else {
             await updateVehicleType(form.value.id!, form.value)
-            toast.add({ severity: 'success', summary: 'Updated', detail: 'Transport type updated' })
+            toast.add({ severity: 'success', summary: 'Updated', detail: 'Vehicle type updated' })
         }
         dialog.value = false
         loadData()
@@ -99,12 +99,12 @@ async function saveRecord() {
 
 function confirmDeleteRow(data: any) {
     confirmDelete({
-        message: `Are you sure you want to delete transport type "${data.name}"?`,
+        message: `Are you sure you want to delete vehicle type "${data.name}"?`,
         onAccept: async () => {
             await deleteVehicleType(data.id)
             loadData()
         },
-        successMessage: 'Transport type deleted'
+        successMessage: 'Vehicle type deleted'
     })
 }
 
@@ -124,7 +124,7 @@ const getIcon = (name?: string) => {
         <!-- Page Header -->
         <div class="flex justify-between items-center mb-6">
             <div>
-                <h2 class="text-3xl font-bold text-on-surface">Transport Types</h2>
+                <h2 class="text-3xl font-bold text-on-surface">Vehicle Types</h2>
                 <p class="text-on-surface-variant mt-1">Classify and manage different modes of transportation.</p>
             </div>
             <button v-if="hasPermission('vehicle-type.create')" @click="openNew" class="bg-primary hover:bg-primary-container text-white px-6 py-2 rounded-full text-sm font-medium flex items-center gap-2 transition-colors shadow-sm">
@@ -160,7 +160,7 @@ const getIcon = (name?: string) => {
                 @clear="filters.global.value = null"
                 @refresh="loadData"
             >
-                <template #empty> No transport types found. </template>
+                <template #empty> No vehicle types found. </template>
                 
                 <Column field="name" header="Type Name" sortable>
                     <template #body="{ data }">
@@ -195,22 +195,18 @@ const getIcon = (name?: string) => {
                     </template>
                 </Column>
 
-                <Column header="Actions" class="w-32 text-right">
+                <Column header="Actions" class="w-40 text-right">
                     <template #body="{ data }">
-                        <div class="flex justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                            <button @click="editRecord(data)" class="text-on-surface-variant hover:text-primary p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">edit</span>
-                            </button>
-                            <button v-if="hasPermission('vehicle-type.delete')" @click="confirmDeleteRow(data)" class="text-on-surface-variant hover:text-error p-1.5 transition-colors">
-                                <span class="material-symbols-outlined text-[20px]">delete</span>
-                            </button>
+                        <div class="flex gap-2 justify-start">
+                            <Button icon="pi pi-pencil" outlined severity="success" @click="editRecord(data)" title="Edit Vehicle Type" />
+                            <Button v-if="hasPermission('vehicle-type.delete')" icon="pi pi-trash" outlined severity="danger" @click="confirmDeleteRow(data)" title="Delete Vehicle Type" />
                         </div>
                     </template>
                 </Column>
             </AppDataTable>
         </div>
 
-        <Dialog v-model:visible="dialog" :header="isCreate ? 'New Transport Type' : 'Edit Transport Type'" :modal="true" :dismissableMask="true" class="p-fluid sm:w-[500px]">
+        <Dialog v-model:visible="dialog" :header="isCreate ? 'New Vehicle Type' : 'Edit Vehicle Type'" :modal="true" :dismissableMask="true" class="p-fluid sm:w-[500px]">
             <div class="flex flex-col gap-4 mt-4">
                 <div class="flex flex-col gap-2">
                     <label class="text-sm font-medium">Name</label>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getVehicle } from '@/service/vehicles/vehicles'
 import { usePermissions } from '@/composables/usePermissions'
@@ -38,12 +38,12 @@ function formatDate(value: any) {
 }
 
 function getStatusSeverity(status: string) {
-    if (!status) return null
+    if (!status) return 'info'
     switch (status.toLowerCase()) {
         case 'active': return 'success'
         case 'inactive': return 'danger'
         case 'maintenance': return 'warn'
-        default: return null
+        default: return 'info'
     }
 }
 </script>
@@ -73,7 +73,7 @@ function getStatusSeverity(status: string) {
                     <span class="font-mono bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded text-primary w-fit">{{ vehicle.code || '-' }}</span>
                 </div>
                 <div class="flex flex-col gap-1">
-                    <span class="text-gray-500 text-sm">Transport Type</span>
+                    <span class="text-gray-500 text-sm">Vehicle Type</span>
                     <span class="font-medium">{{ vehicle.vehicle_type ? vehicle.vehicle_type.name : '-' }}</span>
                 </div>
                 <div class="flex flex-col gap-1">

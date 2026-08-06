@@ -86,16 +86,7 @@ function initMap() {
     }
 }
 
-const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('en-US', {
-        month: 'short', 
-        day: 'numeric',
-        year: 'numeric'
-    });
-};
-
-const getStatusSeverity = (status) => {
+const getStatusSeverity = (status: string) => {
     if (!status) return 'info';
     const s = status.toLowerCase();
     if (s === 'active') return 'success';
@@ -163,10 +154,10 @@ function goNewRoute() {
                 </svg>
             </div>
 
-            <!-- Total Transports -->
+            <!-- Total Vehicles -->
             <div class="col-span-12 sm:col-span-6 lg:col-span-3 bg-surface-container-lowest border border-outline-variant rounded-lg p-4 relative overflow-hidden group hover:border-primary/50 transition-colors">
                 <div class="flex justify-between items-start mb-2">
-                    <h3 class="text-xs text-on-surface-variant uppercase tracking-wider font-medium">Total Transports</h3>
+                    <h3 class="text-xs text-on-surface-variant uppercase tracking-wider font-medium">Total Vehicles</h3>
                     <span class="material-symbols-outlined text-outline group-hover:text-primary transition-colors">commute</span>
                 </div>
                 <div class="text-4xl font-bold text-primary mb-1">{{ summary.totalVehicles }}</div>
@@ -209,7 +200,7 @@ function goNewRoute() {
                         <thead>
                             <tr class="bg-surface text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
                                 <th class="px-4 py-3 font-medium">Route Name</th>
-                                <th class="px-4 py-3 font-medium">Transport</th>
+                                <th class="px-4 py-3 font-medium">Vehicle</th>
                                 <th class="px-4 py-3 font-medium">Contributor</th>
                                 <th class="px-4 py-3 font-medium">Status</th>
                             </tr>
@@ -258,7 +249,7 @@ function goNewRoute() {
                 <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-10 pointer-events-none">
                     <div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm border border-outline-variant p-4 rounded-lg pointer-events-auto max-w-sm shadow-sm">
                         <h2 class="text-lg font-semibold text-on-surface mb-1">System-wide Route Coverage</h2>
-                        <p class="text-xs text-on-surface-variant mb-4">Real-time density map of active transport routes across the metropolitan area.</p>
+                        <p class="text-xs text-on-surface-variant mb-4">Real-time density map of active vehicle routes across the metropolitan area.</p>
                         <div class="flex items-center gap-3">
                             <span class="w-3 h-3 rounded-full bg-[#006a69]"></span>
                             <span class="text-xs text-on-surface">Active Routes</span>

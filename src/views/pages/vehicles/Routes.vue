@@ -113,10 +113,13 @@ function initViewMap() {
     }
     
     stops.forEach((stop: any, idx: number) => {
+        const isStart = idx === 0
+        const isEnd = idx === stops.length - 1
+        const pinColor = isStart ? '#10B981' : isEnd ? '#EF4444' : color
         const sm = L.marker([stop.latitude, stop.longitude], {
             icon: L.divIcon({
                 className: 'custom-stop-marker',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${pinColor}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
                 iconSize: [30, 30],
                 iconAnchor: [15, 30]
             })
@@ -185,11 +188,27 @@ const getIcon = (name: string) => {
                     </template>
                 </Column>
 
-                <Column field="vehicle_type.name" header="Mode" sortable>
+                <Column field="vehicle_type.name" header="Type" sortable>
                     <template #body="{ data }">
                         <div class="flex items-center gap-2 text-on-surface-variant">
                             <span class="material-symbols-outlined text-[18px]">{{ getIcon(data.vehicle_type?.name) }}</span>
                             <span class="text-sm">{{ data.vehicle_type?.name || '-' }}</span>
+                        </div>
+                    </template>
+                </Column>
+
+                <Column header="Start & End Stops">
+                    <template #body="{ data }">
+                        <div class="text-xs space-y-1">
+                            <div v-if="data.stops && data.stops.length > 0" class="flex items-center gap-1.5 text-on-surface">
+                                <span class="w-1.5 h-1.5 rounded-full bg-success shrink-0"></span>
+                                <span class="font-medium truncate max-w-[160px]">{{ data.stops[0].name }}</span>
+                            </div>
+                            <div v-if="data.stops && data.stops.length > 1" class="flex items-center gap-1.5 text-on-surface-variant">
+                                <span class="w-1.5 h-1.5 rounded-full bg-error shrink-0"></span>
+                                <span class="truncate max-w-[160px]">{{ data.stops[data.stops.length - 1].name }}</span>
+                            </div>
+                            <div v-else-if="!data.stops || data.stops.length === 0" class="text-on-surface-variant italic">-</div>
                         </div>
                     </template>
                 </Column>
@@ -220,17 +239,21 @@ const getIcon = (name: string) => {
         <Dialog v-model:visible="viewDialog" header="Route Details" :modal="true" :dismissableMask="true" @hide="cleanupViewMap" class="p-fluid sm:w-[950px]">
             <div class="grid grid-cols-12 gap-6 mt-4">
                 <div class="col-span-12 lg:col-span-4 flex flex-col gap-4">
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-3 gap-3">
                         <div class="space-y-1">
                             <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Route ID</label>
                             <span class="font-mono text-xs bg-surface-container px-2 py-1 rounded border border-outline-variant/50 inline-block">{{ selectedRecord.code || '-' }}</span>
                         </div>
                         <div class="space-y-1">
-                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Mode</label>
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Type</label>
                             <div class="flex items-center gap-1.5 text-on-surface-variant">
                                 <span class="material-symbols-outlined text-[18px]">{{ getIcon(selectedRecord.vehicle_type?.name) }}</span>
                                 <span class="text-xs font-bold">{{ selectedRecord.vehicle_type?.name || '-' }}</span>
                             </div>
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Vehicle</label>
+                            <span class="text-xs font-bold block mt-1 text-on-surface-variant">{{ selectedRecord.vehicle?.name || '-' }}</span>
                         </div>
                     </div>
                     
@@ -250,6 +273,18 @@ const getIcon = (name: string) => {
                         >
                             {{ selectedRecord.status || '-' }}
                         </span>
+                    </div>
+
+                    <!-- Start & End Stops Indicators -->
+                    <div class="grid grid-cols-2 gap-4 border border-outline-variant rounded-xl p-3 bg-surface-container-low">
+                        <div class="space-y-0.5">
+                            <span class="text-[10px] font-bold text-success uppercase tracking-wider">Start Stop</span>
+                            <p class="text-xs font-bold text-on-surface truncate" :title="selectedRecord.stops?.[0]?.name">{{ selectedRecord.stops?.[0]?.name || '-' }}</p>
+                        </div>
+                        <div class="space-y-0.5">
+                            <span class="text-[10px] font-bold text-error uppercase tracking-wider">End Stop</span>
+                            <p class="text-xs font-bold text-on-surface truncate" :title="selectedRecord.stops?.[selectedRecord.stops?.length - 1]?.name">{{ selectedRecord.stops?.[selectedRecord.stops?.length - 1]?.name || '-' }}</p>
+                        </div>
                     </div>
 
                     <div class="space-y-2 flex-1 flex flex-col">
