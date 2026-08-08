@@ -15,8 +15,8 @@
 | 2026-08-07 | Features | High | Associated Vehicles with Routes | Added vehicle dropdown selection in RouteForm based on selected vehicle type. Renamed Mode to Type in route views to align with model nomenclature. |
 | 2026-08-07 | Design | Medium | Start & End Route Indicators | Implemented visual indicators on Route map pins (green for start, red for end) and added a summary column and detail panel showing start/end stops. |
 | 2026-08-07 | Naming | Medium | Set Route Code Optional | Updated RouteForm to make code field optional, matching nullable database constraint. |
-
-
-
-
-
+| 2026-08-07 | Systems | High | Safe Update Verification | Aligned frontend forms with backend check-and-throw database update logic to prevent false-positive success toasts. |
+| 2026-08-09 | Features | High | New Vehicle creation on RouteForm | Added inline "New" button next to Vehicle dropdown on RouteForm and implemented Create Vehicle modal/dialog logic. Hidden when a vehicle is selected. |
+| 2026-08-09 | Features | Medium | Conditional Stop Marker Dragging | Updated Stops.vue map marker to be draggable only when editing existing stops and non-draggable when adding/creating. |
+| 2026-08-09 | Features | Medium | Toggle All Stops on Route Map | Added HUD toggle and map control button to overlay all physical stops on the route creator map with click-to-show stop names. |
+| 2026-08-09 | Features | Medium | Toggle All Stops in Stop Dialog | Added a location toggle button to the map controls in the stop creation/edit dialog in Stops.vue to display other stops. |

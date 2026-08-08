@@ -23,6 +23,9 @@ const loading = ref(false)
 const dialog = ref(false)
 const dialogLoading = ref(false)
 
+const showAllStops = ref(false)
+let allStopsMarkers: any[] = []
+
 const filters = ref({
     global: { value: null, matchMode: FilterMatchMode.CONTAINS }
 })
@@ -144,7 +147,7 @@ function placeMarker(lat: number, lng: number) {
 
     if (!markerInstance) {
         markerInstance = L.marker([lat, lng], { 
-            draggable: true,
+            draggable: !isCreate.value,
             icon: L.divIcon({
                 className: 'custom-stop-marker',
                 html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
@@ -153,12 +156,14 @@ function placeMarker(lat: number, lng: number) {
             })
         }).addTo(mapInstance)
 
-        markerInstance.on('dragend', async (event: any) => {
-            const position = event.target.getLatLng()
-            form.value.latitude = position.lat
-            form.value.longitude = position.lng
-            await updatePlaceInfo(position.lat, position.lng)
-        })
+        if (!isCreate.value) {
+            markerInstance.on('dragend', async (event: any) => {
+                const position = event.target.getLatLng()
+                form.value.latitude = position.lat
+                form.value.longitude = position.lng
+                await updatePlaceInfo(position.lat, position.lng)
+            })
+        }
     } else {
         markerInstance.setLatLng([lat, lng])
     }
@@ -210,6 +215,8 @@ function initMap() {
         placeMarker(position.lat, position.lng)
         await updatePlaceInfo(position.lat, position.lng)
     })
+
+    updateAllStopsMarkers()
 }
 
 function locateUser() {
@@ -310,8 +317,36 @@ function cleanupMap() {
         mapInstance.remove()
         mapInstance = null
         markerInstance = null
+        allStopsMarkers = []
     }
 }
+
+function updateAllStopsMarkers() {
+    allStopsMarkers.forEach(m => m.remove())
+    allStopsMarkers = []
+
+    if (!showAllStops.value || !mapInstance) return
+
+    stops.value.forEach(stop => {
+        if (form.value.id && stop.id === form.value.id) return
+
+        const sm = L.marker([parseFloat(stop.latitude), parseFloat(stop.longitude)], {
+            icon: L.divIcon({
+                className: 'custom-all-stop',
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#64748b" width="22px" height="22px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+                iconSize: [22, 22],
+                iconAnchor: [11, 22]
+            })
+        }).addTo(mapInstance)
+
+        sm.bindPopup(`<div style="font-family: 'Geist', sans-serif; font-size: 11px; font-weight: bold; color: #1e293b; padding: 2px;">${stop.name}</div>`)
+        allStopsMarkers.push(sm)
+    })
+}
+
+watch(showAllStops, () => {
+    updateAllStopsMarkers()
+})
 
 function validate() {
     errors.value = {}
@@ -504,7 +539,7 @@ function cleanupViewMap() {
                     <div class="flex justify-between items-center">
                         <label class="text-sm font-medium">Precise Location</label>
                         <div class="flex items-center gap-2">
-                            <span class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
+                            <span v-if="!isCreate" class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
                             <button 
                                 v-if="form.latitude !== null && form.longitude !== null"
                                 type="button" 
@@ -521,6 +556,9 @@ function cleanupViewMap() {
                         
                         <!-- Map Zoom Controls -->
                         <div class="absolute bottom-4 right-4 flex flex-col gap-2 z-10">
+                            <button @click="showAllStops = !showAllStops" type="button" class="w-8 h-8 bg-white border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container shadow-sm transition-colors" :class="showAllStops ? 'text-primary' : 'text-on-surface-variant'" title="Toggle All Stops Display">
+                                <span class="material-symbols-outlined text-[18px]">{{ showAllStops ? 'location_on' : 'location_off' }}</span>
+                            </button>
                             <button @click="locateUser" type="button" class="w-8 h-8 bg-white border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-primary shadow-sm" title="Locate Current Location">
                                 <span class="material-symbols-outlined text-[18px]">my_location</span>
                             </button>
@@ -592,6 +630,10 @@ function cleanupViewMap() {
     border: none;
 }
 :deep(.current-location-marker) {
+    background: transparent;
+    border: none;
+}
+:deep(.custom-all-stop) {
     background: transparent;
     border: none;
 }

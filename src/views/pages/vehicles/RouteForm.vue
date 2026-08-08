@@ -3,7 +3,7 @@ import { ref, onMounted, computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
 import { createRoute, getRoute, updateRoute } from '@/service/vehicles/routes'
-import { getVehicleTypeOptions, listVehicles } from '@/service/vehicles/vehicles'
+import { getVehicleTypeOptions, listVehicles, createVehicle } from '@/service/vehicles/vehicles'
 import { listStops } from '@/service/vehicles/stops'
 import { usePermissions } from '@/composables/usePermissions'
 import { useLayout } from '@/layout/composables/layout'
@@ -14,7 +14,7 @@ const L = (Leaflet as any).default || Leaflet
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { fetchProfile } = usePermissions()
+const { fetchProfile, hasPermission } = usePermissions()
 const { layoutState } = useLayout()
 
 const id = computed(() => route.params.id as string | undefined)
@@ -29,6 +29,25 @@ const vehicleTypes = ref<any[]>([])
 const vehiclesList = ref<any[]>([])
 const availableStops = ref<any[]>([])
 const suggestedStops = ref<any[]>([])
+
+const showAllStops = ref(false)
+let allStopsMarkers: any[] = []
+
+const vehicleDialog = ref(false)
+const vehicleSaving = ref(false)
+const vehicleForm = ref({
+    name: '',
+    code: '',
+    vehicle_type_id: null as number | null,
+    status: 'active',
+    description: ''
+})
+const vehicleErrors = ref<Record<string, string>>({})
+const vehicleStatuses = [
+    { label: 'Online', value: 'active', color: '#137333', bg: '#E6F4EA' },
+    { label: 'Maintenance', value: 'maintenance', color: '#B06000', bg: '#FEF7E0' },
+    { label: 'Offline', value: 'inactive', color: '#C5221F', bg: '#FCE8E6' }
+]
 
 const form = ref({
     name: '',
@@ -63,12 +82,58 @@ async function fetchVehiclesForType() {
     }
 }
 
-watch(() => form.value.vehicle_type_id, async (newTypeId, oldTypeId) => {
+watch(() => form.value.vehicle_type_id, async (_, oldTypeId) => {
     if (oldTypeId !== undefined && oldTypeId !== null) {
         form.value.vehicle_id = null
     }
     await fetchVehiclesForType()
 })
+
+function openNewVehicle() {
+    vehicleForm.value = {
+        name: '',
+        code: '',
+        vehicle_type_id: form.value.vehicle_type_id,
+        status: 'active',
+        description: ''
+    }
+    vehicleErrors.value = {}
+    vehicleDialog.value = true
+}
+
+function validateVehicle() {
+    vehicleErrors.value = {}
+    if (!vehicleForm.value.name?.trim()) {
+        vehicleErrors.value.name = 'Name is required'
+    }
+    if (!vehicleForm.value.vehicle_type_id) {
+        vehicleErrors.value.vehicle_type_id = 'Type is required'
+    }
+    return Object.keys(vehicleErrors.value).length === 0
+}
+
+async function handleSaveVehicle() {
+    if (!validateVehicle()) return
+    
+    vehicleSaving.value = true
+    try {
+        const newVehicle = await createVehicle(vehicleForm.value)
+        toast.add({ severity: 'success', summary: 'Success', detail: 'Vehicle created successfully', life: 3000 })
+        
+        // Refresh vehicles list
+        await fetchVehiclesForType()
+        
+        // Auto-select the newly created vehicle
+        form.value.vehicle_id = newVehicle.id
+        
+        // Close modal
+        vehicleDialog.value = false
+    } catch (e) {
+        // Errors handled by interceptor
+    } finally {
+        vehicleSaving.value = false
+    }
+}
 
 // Map related
 const mapContainer = ref<HTMLElement | null>(null)
@@ -316,7 +381,36 @@ function updateMapElements() {
         sm.bindTooltip(stop.name)
         stopMarkers.push(sm)
     })
+    updateAllStopsMarkers()
 }
+
+function updateAllStopsMarkers() {
+    allStopsMarkers.forEach(m => m.remove())
+    allStopsMarkers = []
+
+    if (!showAllStops.value || !mapInstance) return
+
+    availableStops.value.forEach(stop => {
+        const isSequenceStop = form.value.stops.some(s => s.id === stop.id)
+        if (isSequenceStop) return
+
+        const sm = L.marker([stop.latitude, stop.longitude], {
+            icon: L.divIcon({
+                className: 'custom-all-stop',
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#64748b" width="22px" height="22px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+                iconSize: [22, 22],
+                iconAnchor: [11, 22]
+            })
+        }).addTo(mapInstance)
+
+        sm.bindPopup(`<div style="font-family: 'Geist', sans-serif; font-size: 11px; font-weight: bold; color: #1e293b; padding: 2px;">${stop.name}</div>`)
+        allStopsMarkers.push(sm)
+    })
+}
+
+watch(showAllStops, () => {
+    updateAllStopsMarkers()
+})
 
 function detectSuggestedStops() {
     if (form.value.polyline.length === 0) {
@@ -368,13 +462,7 @@ async function save() {
     }
 }
 
-const getIcon = (name: string) => {
-    const n = name?.toLowerCase() || '';
-    if (n.includes('bus')) return 'directions_bus';
-    if (n.includes('jeep')) return 'commute';
-    if (n.includes('ferry')) return 'directions_boat';
-    return 'route';
-};
+
 
 let currentLocationMarker: any = null
 
@@ -462,7 +550,20 @@ function locateUser() {
 
                     <div class="space-y-1">
                         <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Vehicle</label>
-                        <Select v-model="form.vehicle_id" :options="vehiclesList" optionLabel="name" optionValue="id" placeholder="Select Vehicle" class="w-full !py-0 text-xs" :disabled="!form.vehicle_type_id" showClear />
+                        <div class="flex items-center gap-2">
+                            <Select v-model="form.vehicle_id" :options="vehiclesList" optionLabel="name" optionValue="id" placeholder="Select Vehicle" class="flex-1 !py-0 text-xs" :disabled="!form.vehicle_type_id" showClear />
+                            <Button 
+                                v-if="hasPermission('can_create_vehicles') && !form.vehicle_id"
+                                type="button" 
+                                icon="pi pi-plus" 
+                                label="New" 
+                                outlined 
+                                :disabled="!form.vehicle_type_id" 
+                                @click="openNewVehicle" 
+                                class="!py-1 text-xs shrink-0 h-[32px]" 
+                                title="Create New Vehicle" 
+                            />
+                        </div>
                     </div>
 
                     <div class="space-y-1">
@@ -605,6 +706,10 @@ function locateUser() {
                                 <ToggleSwitch v-model="isLoop" @change="recalculatePath" />
                                 <span class="text-[10px] font-bold text-on-surface uppercase">Loop Route (Connect Ends)</span>
                             </div>
+                            <div class="flex items-center gap-2">
+                                <ToggleSwitch v-model="showAllStops" />
+                                <span class="text-[10px] font-bold text-on-surface uppercase">Show All Stops</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -617,6 +722,9 @@ function locateUser() {
 
             <!-- Map Controls -->
             <div class="absolute top-6 right-6 flex flex-col gap-2 z-10">
+                <button @click="showAllStops = !showAllStops" type="button" class="w-10 h-10 bg-white border border-outline-variant flex items-center justify-center rounded-lg hover:bg-surface-container shadow-sm transition-colors" :class="showAllStops ? 'text-primary' : 'text-on-surface-variant'" title="Toggle All Stops Display">
+                    <span class="material-symbols-outlined text-[20px]">{{ showAllStops ? 'location_on' : 'location_off' }}</span>
+                </button>
                 <button @click="mapInstance?.zoomIn()" class="w-10 h-10 bg-white border border-outline-variant flex items-center justify-center rounded-lg hover:bg-surface-container shadow-sm text-on-surface transition-colors">
                     <span class="material-symbols-outlined">add</span>
                 </button>
@@ -629,6 +737,64 @@ function locateUser() {
             </div>
         </main>
     </div>
+
+    <!-- Create Vehicle Dialog (Modal) -->
+    <Dialog v-model:visible="vehicleDialog" header="Create Vehicle" :modal="true" :dismissableMask="true" class="p-fluid sm:w-[500px]">
+        <div class="flex flex-col gap-4 mt-4">
+            <!-- Name -->
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-medium">Vehicle Name</label>
+                <InputText v-model="vehicleForm.name" :class="{'p-invalid': vehicleErrors.name}" placeholder="e.g. Bus 102" />
+                <small v-if="vehicleErrors.name" class="p-error">{{ vehicleErrors.name }}</small>
+            </div>
+
+            <!-- Code -->
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-medium">Vehicle Code (ID)</label>
+                <InputText v-model="vehicleForm.code" placeholder="e.g. TRN-102" />
+            </div>
+
+            <!-- Type -->
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-medium">Vehicle Type</label>
+                <Select v-model="vehicleForm.vehicle_type_id" :options="vehicleTypes" optionLabel="name" optionValue="id" placeholder="Select a type..." :class="{'p-invalid': vehicleErrors.vehicle_type_id}" />
+                <small v-if="vehicleErrors.vehicle_type_id" class="p-error">{{ vehicleErrors.vehicle_type_id }}</small>
+            </div>
+
+            <!-- Status -->
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-medium">Status</label>
+                <div class="grid grid-cols-3 gap-3">
+                    <div 
+                        v-for="status in vehicleStatuses" 
+                        :key="status.value"
+                        @click="vehicleForm.status = status.value"
+                        class="border rounded-md p-3 flex flex-col items-center gap-2 cursor-pointer transition-colors relative"
+                        :class="vehicleForm.status === status.value ? 'border-primary bg-primary/5' : 'border-outline-variant hover:bg-surface-container-low'"
+                    >
+                        <span class="w-3 h-3 rounded-full" :style="{ backgroundColor: status.color }"></span>
+                        <span class="text-xs">{{ status.label }}</span>
+                        <div v-if="vehicleForm.status === status.value" class="absolute top-1 right-1">
+                            <i class="pi pi-check-circle text-primary text-xs"></i>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Description -->
+            <div class="flex flex-col gap-2">
+                <label class="text-sm font-medium">Description</label>
+                <Textarea v-model="vehicleForm.description" rows="4" autoResize placeholder="Enter optional details..." />
+            </div>
+        </div>
+        
+        <template #footer>
+            <div class="flex justify-end gap-2 pt-2">
+                <Button label="Cancel" icon="pi pi-times" text @click="vehicleDialog = false" />
+                <Button label="Save Vehicle" icon="pi pi-check" :loading="vehicleSaving" @click="handleSaveVehicle" />
+            </div>
+        </template>
+    </Dialog>
 </template>
 
 <style scoped>
@@ -650,6 +816,10 @@ function locateUser() {
     border: none;
 }
 :deep(.current-location-marker) {
+    background: transparent;
+    border: none;
+}
+:deep(.custom-all-stop) {
     background: transparent;
     border: none;
 }

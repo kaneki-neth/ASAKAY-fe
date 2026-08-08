@@ -18,17 +18,8 @@
 | 2026-08-07 | Associated Vehicles with Routes | Route Management | Added vehicle dropdown selection on Route creation/editing, populated dynamically based on the selected vehicle type. Renamed 'Mode' to 'Type' in form headers, list headers, and detail views. |
 | 2026-08-07 | Start & End Stop Indicators | Route Management | Added Start & End stop indicators to Routes. Colored start stops green and end stops red on both map components, added a Start & End Stops column to the routes table, and displayed them clearly in the detail modal and stop sequence editor. |
 | 2026-08-07 | Set Route Code Optional | Route Management | Removed frontend validation requiring route code during creation and editing, allowing routes to be saved without a code. |
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+| 2026-08-07 | Safe Update Verifications | System Alignment | Aligned error handling with backend service updates to ensure that any failed update operations abort correctly and prevent false-positive success toasts. |
+| 2026-08-09 | New Vehicle creation on RouteForm | Vehicle Management | Added inline "New" button next to Vehicle dropdown on RouteForm and implemented Create Vehicle modal/dialog logic. The "New" button is hidden once a vehicle is selected and reappears if cleared. |
+| 2026-08-09 | Conditional Stop Marker Dragging | Stop Management | Updated Stops.vue map marker so that it is only draggable when editing already existing stops. For newly added/created stops, the marker is non-draggable, and the "Draggable Marker" UI badge is hidden. |
+| 2026-08-09 | Toggle All Stops on Route Map | Route Management | Implemented a map layers toggle button (top-right controls) and a HUD toggle switch inside Path Architect in RouteForm.vue to display/hide all created stops. Stops are loaded from the database, rendered as slate SVG pins, and clicking them displays a Leaflet popup showing their names. |
+| 2026-08-09 | Toggle All Stops in Stop Dialog | Stop Management | Added a map controls toggle button (floating Controls) to the Map in Stops.vue's creation/edit dialog, allowing users to toggle all other stops on the map. Shows their names in a Leaflet popup on click. |
