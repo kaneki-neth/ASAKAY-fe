@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, onBeforeUnmount } from 'vue'
+import { ref, onMounted, computed, onBeforeUnmount, watch } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import api from '@/service/api'
 import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
+import { listRoutes, getRoute } from '@/service/vehicles/routes'
+import { listStops } from '@/service/vehicles/stops'
 import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useLayout } from '@/layout/composables/layout'
+import AutoComplete from 'primevue/autocomplete'
 
 const L = (Leaflet as any).default || Leaflet
 
@@ -19,9 +22,6 @@ const selectedItinerary = ref<any>(null)
 const origin = ref<{ lat: number, lng: number, name?: string } | null>(null)
 const destination = ref<{ lat: number, lng: number, name?: string } | null>(null)
 const shouldFocusDestination = ref(false)
-
-import AutoComplete from 'primevue/autocomplete'
-import { watch } from 'vue'
 
 const originSearchQuery = ref<any>(null)
 const destinationSearchQuery = ref<any>(null)
@@ -136,14 +136,41 @@ let originMarker: any = null
 let destMarker: any = null
 let routeLayers: any = null
 
+// Overlay states
+const showRoutesOverlay = ref(false)
+const showStopsOverlay = ref(false)
+const allRoutes = ref<any[]>([])
+const allStops = ref<any[]>([])
+
+let overlayRoutesLayerGroup: any = null
+let overlayStopsLayerGroup: any = null
+const routeDetailsCache = new Map<number, any>()
+
+const selectedAvailableRoute = ref<any>(null)
+
+const filteredAvailableRoutes = computed(() => {
+    return allRoutes.value.filter(route => {
+        if (selectedTypeIds.value.length === 0) return true
+        const typeId = route.vehicle_type?.id || route.vehicle_type_id
+        return selectedTypeIds.value.includes(typeId)
+    })
+})
+
 onMounted(async () => {
     // Auto-collapse sidebar to maximize map space
     layoutState.staticMenuInactive = true
     initMap()
     try {
-        vehicleTypes.value = await getVehicleTypeOptions()
+        const [types, routesData, stopsData] = await Promise.all([
+            getVehicleTypeOptions(),
+            listRoutes(),
+            listStops()
+        ])
+        vehicleTypes.value = types
+        allRoutes.value = routesData
+        allStops.value = stopsData
     } catch (e) {
-        console.error('Failed to load types', e)
+        console.error('Failed to load initial map data', e)
     }
 })
 
@@ -177,6 +204,8 @@ function initMap() {
         }
 
         routeLayers = L.layerGroup().addTo(mapInstance)
+        overlayRoutesLayerGroup = L.layerGroup().addTo(mapInstance)
+        overlayStopsLayerGroup = L.layerGroup().addTo(mapInstance)
 
         mapInstance.on('click', (e: any) => {
             if (!origin.value) {
@@ -190,17 +219,167 @@ function initMap() {
     }
 }
 
+// Overlay updater functions and watchers
+async function fetchRouteDetails(routeId: number) {
+    if (routeDetailsCache.has(routeId)) {
+        return routeDetailsCache.get(routeId)
+    }
+    const data = await getRoute(routeId)
+    routeDetailsCache.set(routeId, data)
+    return data
+}
+
+async function updateOverlayRoutes() {
+    if (!overlayRoutesLayerGroup) return
+    overlayRoutesLayerGroup.clearLayers()
+
+    if (!showRoutesOverlay.value) return
+
+    const filteredRoutes = allRoutes.value.filter(route => {
+        if (selectedTypeIds.value.length === 0) return true
+        const typeId = route.vehicle_type?.id || route.vehicle_type_id
+        return selectedTypeIds.value.includes(typeId)
+    })
+
+    for (const route of filteredRoutes) {
+        try {
+            let routeData = route
+            if (!routeData.polyline || routeData.polyline.length === 0) {
+                routeData = await fetchRouteDetails(route.id)
+            }
+
+            if (routeData.polyline && routeData.polyline.length > 0) {
+                const latlngs = routeData.polyline.map((p: any) => [p.lat, p.lng])
+                const polyline = L.polyline(latlngs, {
+                    color: routeData.color || '#006a69',
+                    weight: 4,
+                    opacity: 0.6
+                }).addTo(overlayRoutesLayerGroup)
+
+                polyline.bindTooltip(`
+                    <div class="font-geist p-1">
+                        <div class="font-bold text-xs text-primary flex items-center gap-1 mb-0.5">
+                            <span class="material-symbols-outlined text-[12px]">${getIcon(routeData.vehicle_type?.name || '')}</span>
+                            ${routeData.vehicle_type?.name || 'Route'}
+                        </div>
+                        <div class="font-bold text-sm text-on-surface">${routeData.name}</div>
+                        <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • ${routeData.code || '-'}</div>
+                    </div>
+                `, {
+                    sticky: true,
+                    className: 'route-overlay-tooltip-custom'
+                })
+            }
+        } catch (error) {
+            console.error(`Failed to draw route ${route.id}:`, error)
+        }
+    }
+}
+
+function updateOverlayStops() {
+    if (!overlayStopsLayerGroup) return
+    overlayStopsLayerGroup.clearLayers()
+
+    if (!showStopsOverlay.value) return
+
+    allStops.value.forEach(stop => {
+        const lat = parseFloat(stop.latitude)
+        const lng = parseFloat(stop.longitude)
+        if (isNaN(lat) || isNaN(lng)) return
+
+        const sm = L.marker([lat, lng], {
+            icon: L.divIcon({
+                className: 'custom-all-stop',
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#7c3aed" width="20px" height="20px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
+                iconSize: [20, 20],
+                iconAnchor: [10, 20]
+            })
+        }).addTo(overlayStopsLayerGroup)
+
+        sm.bindPopup(`<div style="font-family: 'Geist', sans-serif; font-size: 11px; font-weight: bold; color: #1e293b; padding: 2px;">${stop.name}</div>`)
+    })
+}
+
+async function selectAvailableRoute(route: any) {
+    if (selectedAvailableRoute.value?.id === route.id) {
+        selectedAvailableRoute.value = null
+        if (overlayRoutesLayerGroup) overlayRoutesLayerGroup.clearLayers()
+        if (showRoutesOverlay.value) {
+            updateOverlayRoutes()
+        }
+        return
+    }
+
+    selectedAvailableRoute.value = route
+    if (overlayRoutesLayerGroup) {
+        overlayRoutesLayerGroup.clearLayers()
+        
+        let routeData = route
+        if (!routeData.polyline || routeData.polyline.length === 0) {
+            routeData = await fetchRouteDetails(route.id)
+        }
+
+        if (routeData.polyline && routeData.polyline.length > 0) {
+            const latlngs = routeData.polyline.map((p: any) => [p.lat, p.lng])
+            const polyline = L.polyline(latlngs, {
+                color: routeData.color || '#006a69',
+                weight: 6,
+                opacity: 0.9
+            }).addTo(overlayRoutesLayerGroup)
+
+            polyline.bindTooltip(`
+                <div class="font-geist p-1">
+                    <div class="font-bold text-xs text-primary flex items-center gap-1 mb-0.5">
+                        <span class="material-symbols-outlined text-[12px]">${getIcon(routeData.vehicle_type?.name || '')}</span>
+                        ${routeData.vehicle_type?.name || 'Route'}
+                    </div>
+                    <div class="font-bold text-sm text-on-surface">${routeData.name}</div>
+                    <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • ${routeData.code || '-'}</div>
+                </div>
+            `, {
+                sticky: true,
+                className: 'route-overlay-tooltip-custom'
+            })
+
+            mapInstance.fitBounds(polyline.getBounds(), { padding: [40, 40] })
+            showRoutesOverlay.value = true
+        }
+    }
+}
+
+watch([showRoutesOverlay, selectedTypeIds], async () => {
+    await updateOverlayRoutes()
+}, { deep: true })
+
+watch(showStopsOverlay, () => {
+    updateOverlayStops()
+})
+
 async function setOrigin(lat: number, lng: number, preResolvedName?: string) {
     origin.value = { lat, lng, name: preResolvedName || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}` }
     if (originMarker) originMarker.remove()
     originMarker = L.marker([lat, lng], {
+        draggable: true,
         icon: L.divIcon({
             className: 'custom-anchor-icon',
-            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-            iconSize: [30, 30],
-            iconAnchor: [15, 30]
+            html: `<div style="display: flex; flex-direction: column; align-items: center; width: 80px; height: 50px;">
+                <span style="background-color: #1e3a8a; color: white; font-family: 'Geist', sans-serif; font-size: 8px; font-weight: bold; padding: 2px 6px; border-radius: 4px; box-shadow: 0px 2px 4px rgba(0,0,0,0.25); text-transform: uppercase; margin-bottom: 1px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; white-space: nowrap;">Start</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            </div>`,
+            iconSize: [80, 50],
+            iconAnchor: [40, 50]
         })
     }).addTo(mapInstance)
+
+    originMarker.on('dragend', async () => {
+        const latlng = originMarker.getLatLng()
+        origin.value = { lat: latlng.lat, lng: latlng.lng, name: `Pin at ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}` }
+        const resolved = await reverseGeocode(latlng.lat, latlng.lng)
+        if (resolved) {
+            origin.value = { ...origin.value, name: resolved }
+        }
+        checkAndNavigate()
+    })
     
     if (!preResolvedName) {
         const resolved = await reverseGeocode(lat, lng)
@@ -215,13 +394,27 @@ async function setDestination(lat: number, lng: number, preResolvedName?: string
     destination.value = { lat, lng, name: preResolvedName || `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}` }
     if (destMarker) destMarker.remove()
     destMarker = L.marker([lat, lng], {
+        draggable: true,
         icon: L.divIcon({
             className: 'custom-anchor-icon',
-            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-            iconSize: [30, 30],
-            iconAnchor: [15, 30]
+            html: `<div style="display: flex; flex-direction: column; align-items: center; width: 80px; height: 50px;">
+                <span style="background-color: #ba1a1a; color: white; font-family: 'Geist', sans-serif; font-size: 8px; font-weight: bold; padding: 2px 6px; border-radius: 4px; box-shadow: 0px 2px 4px rgba(0,0,0,0.25); text-transform: uppercase; margin-bottom: 1px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; white-space: nowrap;">Destination</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            </div>`,
+            iconSize: [80, 50],
+            iconAnchor: [40, 50]
         })
     }).addTo(mapInstance)
+
+    destMarker.on('dragend', async () => {
+        const latlng = destMarker.getLatLng()
+        destination.value = { lat: latlng.lat, lng: latlng.lng, name: `Pin at ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}` }
+        const resolved = await reverseGeocode(latlng.lat, latlng.lng)
+        if (resolved) {
+            destination.value = { ...destination.value, name: resolved }
+        }
+        checkAndNavigate()
+    })
     
     if (!preResolvedName) {
         const resolved = await reverseGeocode(lat, lng)
@@ -254,21 +447,174 @@ function swapPoints() {
     originMarker = destMarker
     destMarker = tempMarker
     
-    if (originMarker) originMarker.setIcon(L.divIcon({
-        className: 'custom-anchor-icon',
-        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 30]
-    }))
+    if (originMarker) {
+        originMarker.setIcon(L.divIcon({
+            className: 'custom-anchor-icon',
+            html: `<div style="display: flex; flex-direction: column; align-items: center; width: 80px; height: 50px;">
+                <span style="background-color: #1e3a8a; color: white; font-family: 'Geist', sans-serif; font-size: 8px; font-weight: bold; padding: 2px 6px; border-radius: 4px; box-shadow: 0px 2px 4px rgba(0,0,0,0.25); text-transform: uppercase; margin-bottom: 1px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; white-space: nowrap;">Start</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            </div>`,
+            iconSize: [80, 50],
+            iconAnchor: [40, 50]
+        }))
+        originMarker.off('dragend')
+        originMarker.on('dragend', async () => {
+            const latlng = originMarker.getLatLng()
+            origin.value = { lat: latlng.lat, lng: latlng.lng, name: `Pin at ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}` }
+            const resolved = await reverseGeocode(latlng.lat, latlng.lng)
+            if (resolved) origin.value = { ...origin.value, name: resolved }
+            checkAndNavigate()
+        })
+    }
     
-    if (destMarker) destMarker.setIcon(L.divIcon({
-        className: 'custom-anchor-icon',
-        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 30]
-    }))
+    if (destMarker) {
+        destMarker.setIcon(L.divIcon({
+            className: 'custom-anchor-icon',
+            html: `<div style="display: flex; flex-direction: column; align-items: center; width: 80px; height: 50px;">
+                <span style="background-color: #ba1a1a; color: white; font-family: 'Geist', sans-serif; font-size: 8px; font-weight: bold; padding: 2px 6px; border-radius: 4px; box-shadow: 0px 2px 4px rgba(0,0,0,0.25); text-transform: uppercase; margin-bottom: 1px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; white-space: nowrap;">Destination</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+            </div>`,
+            iconSize: [80, 50],
+            iconAnchor: [40, 50]
+        }))
+        destMarker.off('dragend')
+        destMarker.on('dragend', async () => {
+            const latlng = destMarker.getLatLng()
+            destination.value = { lat: latlng.lat, lng: latlng.lng, name: `Pin at ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}` }
+            const resolved = await reverseGeocode(latlng.lat, latlng.lng)
+            if (resolved) destination.value = { ...destination.value, name: resolved }
+            checkAndNavigate()
+        })
+    }
     
     checkAndNavigate()
+}
+
+function haversineDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371e3; // metres
+    const phi1 = lat1 * Math.PI/180;
+    const phi2 = lat2 * Math.PI/180;
+    const deltaPhi = (lat2-lat1) * Math.PI/180;
+    const deltaLambda = (lon2-lon1) * Math.PI/180;
+
+    const a = Math.sin(deltaPhi/2) * Math.sin(deltaPhi/2) +
+              Math.cos(phi1) * Math.cos(phi2) *
+              Math.sin(deltaLambda/2) * Math.sin(deltaLambda/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+    return R * c; // in meters
+}
+
+function findClosestPointOnPolyline(polyline: {lat: number, lng: number}[], target: {lat: number, lng: number}) {
+    let minDistance = Infinity
+    let closestIndex = -1
+    let closestPoint = { lat: 0, lng: 0 }
+
+    polyline.forEach((point, index) => {
+        const d = haversineDistance(point.lat, point.lng, target.lat, target.lng)
+        if (d < minDistance) {
+            minDistance = d
+            closestIndex = index
+            closestPoint = point
+        }
+    })
+
+    return { index: closestIndex, distance: minDistance, point: closestPoint }
+}
+
+async function computeClientSideItineraries(orig: {lat: number, lng: number}, dest: {lat: number, lng: number}) {
+    const list: any[] = []
+
+    const activeRoutes = allRoutes.value.filter(route => {
+        if (selectedTypeIds.value.length === 0) return true
+        const typeId = route.vehicle_type?.id || route.vehicle_type_id
+        return selectedTypeIds.value.includes(typeId)
+    })
+
+    for (const route of activeRoutes) {
+        try {
+            let routeData = route
+            if (!routeData.polyline || routeData.polyline.length === 0) {
+                routeData = await fetchRouteDetails(route.id)
+            }
+            if (!routeData.polyline || routeData.polyline.length < 2) continue
+
+            const closeToOrig = findClosestPointOnPolyline(routeData.polyline, orig)
+            const closeToDest = findClosestPointOnPolyline(routeData.polyline, dest)
+
+            // Board within 400m, alight within 400m of the polyline
+            if (closeToOrig.distance <= 400 && closeToDest.distance <= 400) {
+                // Direction of travel validation
+                if (closeToOrig.index < closeToDest.index) {
+                    const segmentPolyline = routeData.polyline.slice(closeToOrig.index, closeToDest.index + 1)
+                    
+                    const walkDist1 = closeToOrig.distance
+                    const walkDist2 = closeToDest.distance
+                    
+                    let rideDist = 0
+                    for (let i = 0; i < segmentPolyline.length - 1; i++) {
+                        rideDist += haversineDistance(
+                            segmentPolyline[i].lat, segmentPolyline[i].lng,
+                            segmentPolyline[i+1].lat, segmentPolyline[i+1].lng
+                        )
+                    }
+
+                    // Walk at 1.4 m/s, vehicle at 8 m/s
+                    const walkTimeMin = Math.round(((walkDist1 + walkDist2) / 1.4) / 60)
+                    const rideTimeMin = Math.round((rideDist / 8) / 60)
+                    const totalTimeMin = Math.max(5, walkTimeMin + rideTimeMin)
+
+                    // Find nearest stop for visual drop-off reference
+                    const routeStops = routeData.stops || []
+                    const fromStop = routeStops.reduce((closest: any, stop: any) => {
+                        const stopLat = parseFloat(stop.latitude)
+                        const stopLng = parseFloat(stop.longitude)
+                        const d = haversineDistance(stopLat, stopLng, orig.lat, orig.lng)
+                        if (!closest || d < closest.distance) {
+                            return { name: stop.name, distance: d }
+                        }
+                        return closest
+                    }, null)
+
+                    const segments = [
+                        {
+                            type: 'walk',
+                            start: { lat: orig.lat, lng: orig.lng },
+                            end: closeToOrig.point,
+                            instruction: `Walk ${Math.round(walkDist1)}m to boarding point on ${routeData.name}`
+                        },
+                        {
+                            type: 'ride',
+                            route_name: routeData.name,
+                            route_color: routeData.color || '#006a69',
+                            vehicle_type_name: routeData.vehicle_type?.name,
+                            polyline: segmentPolyline,
+                            start: closeToOrig.point,
+                            end: closeToDest.point,
+                            from_stop: fromStop ? fromStop.name : null,
+                            instruction: `Ride ${routeData.vehicle_type?.name || 'Vehicle'} (${routeData.name}) for ${Math.round(rideDist/100)/10} km`
+                        },
+                        {
+                            type: 'walk',
+                            start: closeToDest.point,
+                            end: { lat: dest.lat, lng: dest.lng },
+                            instruction: `Alight and walk ${Math.round(walkDist2)}m to destination`
+                        }
+                    ]
+
+                    list.push({
+                        description: `Take ${routeData.name} (${routeData.vehicle_type?.name || 'vehicle'}).`,
+                        duration: totalTimeMin,
+                        segments
+                    })
+                }
+            }
+        } catch (e) {
+            console.error('Error computing client-side route segment:', e)
+        }
+    }
+
+    return list.sort((a, b) => a.duration - b.duration)
 }
 
 async function checkAndNavigate() {
@@ -281,15 +627,49 @@ async function checkAndNavigate() {
                 dest_lat: destination.value.lat,
                 dest_lng: destination.value.lng,
                 vehicle_type_ids: selectedTypeIds.value.length > 0 ? selectedTypeIds.value : null
-            })
+            }, { skipErrorToast: true } as any)
             itineraries.value = res.data?.data ?? []
             if (itineraries.value.length > 0) {
                 selectItinerary(itineraries.value[0])
+            } else {
+                const clientIti = await computeClientSideItineraries(origin.value, destination.value)
+                if (clientIti.length > 0) {
+                    itineraries.value = clientIti
+                    selectItinerary(clientIti[0])
+                    toast.add({
+                        severity: 'info',
+                        summary: 'Flexible Routing Active',
+                        detail: 'Found matching route lines passing near your coordinates.',
+                        life: 3000
+                    })
+                } else {
+                    itineraries.value = []
+                    selectedItinerary.value = null
+                    routeLayers?.clearLayers()
+                }
             }
         } catch (e: any) {
-            itineraries.value = []
-            selectedItinerary.value = null
-            routeLayers?.clearLayers()
+            try {
+                const clientIti = await computeClientSideItineraries(origin.value, destination.value)
+                if (clientIti.length > 0) {
+                    itineraries.value = clientIti
+                    selectItinerary(clientIti[0])
+                    toast.add({
+                        severity: 'info',
+                        summary: 'Flexible Routing Active',
+                        detail: 'Found matching route lines passing near your coordinates.',
+                        life: 3000
+                    })
+                } else {
+                    itineraries.value = []
+                    selectedItinerary.value = null
+                    routeLayers?.clearLayers()
+                }
+            } catch (fallbackErr) {
+                itineraries.value = []
+                selectedItinerary.value = null
+                routeLayers?.clearLayers()
+            }
         } finally {
             loading.value = false
         }
@@ -350,6 +730,23 @@ const getIcon = (name: string) => {
     if (n.includes('ferry') || n.includes('boat')) return 'directions_boat';
     return 'commute';
 };
+
+function getSegmentVehicleType(seg: any) {
+    if (seg.vehicle_type_name) return seg.vehicle_type_name
+    const route = allRoutes.value.find(r => r.name === seg.route_name || r.id === seg.route_id)
+    return route?.vehicle_type?.name || null
+}
+
+function getItineraryVehicleTypes(iti: any): string[] {
+    const types = new Set<string>()
+    iti.segments.forEach((seg: any) => {
+        if (seg.type === 'ride') {
+            const vt = getSegmentVehicleType(seg)
+            if (vt) types.add(vt)
+        }
+    })
+    return Array.from(types)
+}
 
 let currentLocationMarker: any = null
 
@@ -465,9 +862,9 @@ function locateUser() {
                     </div>
                 </div>
 
-                <!-- Transport Filters -->
+                <!-- Vehicle Type Filters -->
                 <div class="space-y-2">
-                    <span class="font-bold text-on-surface text-lg block m-0 p-0 leading-none">Transport Mode</span>
+                    <span class="font-bold text-on-surface text-lg block m-0 p-0 leading-none">Vehicle Type</span>
                     <div class="flex flex-wrap gap-2">
                         <button 
                             v-for="type in vehicleTypes" 
@@ -490,55 +887,103 @@ function locateUser() {
                     <p class="text-xs text-on-surface-variant font-medium">Calculating best path...</p>
                 </div>
 
-                <div v-else-if="itineraries.length > 0" class="space-y-4">
-                    <p class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Recommended Routes</p>
-                    <div 
-                        v-for="(iti, idx) in itineraries" 
-                        :key="idx"
-                        @click="selectItinerary(iti)"
-                        class="p-4 rounded-xl border border-outline-variant cursor-pointer transition-all hover:shadow-md"
-                        :class="selectedItinerary === iti ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'bg-surface-container-lowest hover:border-outline'"
-                    >
-                        <div class="flex justify-between items-start mb-3">
-                            <span class="px-2 py-0.5 bg-secondary/10 text-secondary text-[10px] font-bold uppercase rounded">Fastest</span>
-                            <div class="text-right">
-                                <p class="text-lg font-bold text-primary leading-none">42 min</p>
-                                <p class="text-[9px] text-on-surface-variant uppercase font-bold mt-1">Est. Time</p>
-                            </div>
-                        </div>
-                        <h4 class="font-bold text-sm text-on-surface mb-1">Direct Connection</h4>
-                        <p class="text-xs text-on-surface-variant leading-relaxed">{{ iti.description }}</p>
-                        
-                        <div v-if="selectedItinerary === iti" class="mt-4 space-y-4 pt-4 border-t border-outline-variant/30">
-                            <div v-for="(seg, sidx) in iti.segments" :key="sidx" class="flex gap-3 relative">
-                                <div v-if="Number(sidx) < iti.segments.length - 1" class="absolute left-2.5 top-6 bottom-[-16px] w-0.5 border-l-2 border-dashed border-outline-variant"></div>
-                                <div class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 z-10 shadow-sm"
-                                     :style="{ backgroundColor: seg.type === 'walk' ? '#f4f3fa' : seg.route_color, color: seg.type === 'walk' ? '#757682' : 'white' }">
-                                    <span class="material-symbols-outlined text-[12px] font-bold">
-                                        {{ seg.type === 'walk' ? 'directions_walk' : getIcon(seg.route_name || '') }}
-                                    </span>
+                <div v-else class="space-y-6">
+                    <!-- Search Results Section -->
+                    <div v-if="itineraries.length > 0" class="space-y-4">
+                        <p class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">Recommended Routes</p>
+                        <div 
+                            v-for="(iti, idx) in itineraries" 
+                            :key="idx"
+                            @click="selectItinerary(iti)"
+                            class="p-4 rounded-xl border border-outline-variant cursor-pointer transition-all hover:shadow-md"
+                            :class="selectedItinerary === iti ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'bg-surface-container-lowest hover:border-outline'"
+                        >
+                            <div class="flex justify-between items-start mb-3">
+                                <div class="flex flex-col gap-1.5">
+                                    <span class="px-2 py-0.5 bg-secondary/10 text-secondary text-[10px] font-bold uppercase rounded w-fit">Fastest</span>
+                                    <div class="flex flex-wrap gap-1 mt-1">
+                                        <span v-for="vt in getItineraryVehicleTypes(iti)" :key="vt" class="px-2 py-0.5 bg-primary/10 text-primary text-[9px] font-bold uppercase rounded flex items-center gap-1">
+                                            <span class="material-symbols-outlined text-[12px]">{{ getIcon(vt) }}</span>
+                                            {{ vt }}
+                                        </span>
+                                    </div>
                                 </div>
-                                <div>
-                                    <p class="text-xs font-bold text-on-surface">{{ seg.instruction }}</p>
-                                    <p v-if="seg.from_stop" class="text-[10px] text-on-surface-variant mt-0.5">From {{ seg.from_stop }}</p>
+                                <div class="text-right">
+                                    <p class="text-lg font-bold text-primary leading-none">{{ iti.duration || 42 }} min</p>
+                                    <p class="text-[9px] text-on-surface-variant uppercase font-bold mt-1">Est. Time</p>
+                                </div>
+                            </div>
+                            <h4 class="font-bold text-sm text-on-surface mb-1">Direct Connection</h4>
+                            <p class="text-xs text-on-surface-variant leading-relaxed">{{ iti.description }}</p>
+                            
+                            <div v-if="selectedItinerary === iti" class="mt-4 space-y-4 pt-4 border-t border-outline-variant/30">
+                                <div v-for="(seg, sidx) in iti.segments" :key="sidx" class="flex gap-3 relative">
+                                    <div v-if="Number(sidx) < iti.segments.length - 1" class="absolute left-2.5 top-6 bottom-[-16px] w-0.5 border-l-2 border-dashed border-outline-variant"></div>
+                                    <div class="w-5 h-5 rounded-full flex items-center justify-center shrink-0 z-10 shadow-sm"
+                                         :style="{ backgroundColor: seg.type === 'walk' ? '#f4f3fa' : seg.route_color, color: seg.type === 'walk' ? '#757682' : 'white' }">
+                                        <span class="material-symbols-outlined text-[12px] font-bold">
+                                            {{ seg.type === 'walk' ? 'directions_walk' : getIcon(seg.route_name || '') }}
+                                        </span>
+                                    </div>
+                                    <div>
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <p class="text-xs font-bold text-on-surface">{{ seg.instruction }}</p>
+                                            <span v-if="seg.type === 'ride' && getSegmentVehicleType(seg)" class="px-1.5 py-0.5 bg-primary/10 text-primary text-[8px] font-bold uppercase rounded leading-none">
+                                                {{ getSegmentVehicleType(seg) }}
+                                            </span>
+                                        </div>
+                                        <p v-if="seg.from_stop" class="text-[10px] text-on-surface-variant mt-0.5">From {{ seg.from_stop }}</p>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <div v-else-if="origin && destination" class="flex flex-col items-center justify-center h-full text-center py-10 px-4">
-                    <span class="material-symbols-outlined text-4xl text-outline mb-3">map_off</span>
-                    <h4 class="font-bold text-on-surface text-sm">No routes found</h4>
-                    <p class="text-xs text-on-surface-variant mt-2 leading-relaxed">Try adjusting your transport filters or selecting points near major road networks.</p>
-                </div>
-
-                <div v-else class="flex flex-col items-center justify-center h-full text-center py-10 px-4">
-                    <div class="w-16 h-16 rounded-full bg-surface-container-low flex items-center justify-center mb-4">
-                        <span class="material-symbols-outlined text-3xl text-outline">location_searching</span>
+                    <div v-else-if="origin && destination" class="flex flex-col items-center justify-center text-center py-8 px-4 border border-dashed border-outline-variant rounded-xl bg-surface-container-low">
+                        <span class="material-symbols-outlined text-3xl text-outline mb-2">map_off</span>
+                        <h4 class="font-bold text-on-surface text-xs">No routes found</h4>
+                        <p class="text-[11px] text-on-surface-variant mt-1 leading-relaxed">Try adjusting your vehicle type filters or selecting points near major routes.</p>
                     </div>
-                    <h4 class="font-bold text-on-surface text-sm">Start your journey</h4>
-                    <p class="text-xs text-on-surface-variant mt-2 leading-relaxed">Click anywhere on the map to set your origin and destination points.</p>
+
+                    <div v-else class="flex flex-col items-center justify-center text-center py-8 px-4 border border-dashed border-outline-variant rounded-xl bg-surface-container-low">
+                        <div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center mb-3">
+                            <span class="material-symbols-outlined text-2xl text-outline">location_searching</span>
+                        </div>
+                        <h4 class="font-bold text-on-surface text-xs">Start your journey</h4>
+                        <p class="text-[11px] text-on-surface-variant mt-1 leading-relaxed">Click anywhere on the map to set your origin and destination points.</p>
+                    </div>
+
+                    <!-- Separator -->
+                    <div class="border-t border-outline-variant/60 my-4"></div>
+
+                    <!-- All Available Routes Section -->
+                    <div class="space-y-3">
+                        <p class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">All Available Routes</p>
+                        <div v-if="filteredAvailableRoutes.length === 0" class="text-xs text-on-surface-variant italic py-2 text-center">
+                            No routes available for the selected vehicle type.
+                        </div>
+                        <div v-else class="space-y-2">
+                            <div 
+                                v-for="route in filteredAvailableRoutes" 
+                                :key="route.id"
+                                @click="selectAvailableRoute(route)"
+                                class="flex items-center justify-between p-2.5 rounded-lg border border-outline-variant cursor-pointer transition-all hover:bg-surface-container-low"
+                                :class="selectedAvailableRoute?.id === route.id ? 'border-primary bg-primary/5 ring-1 ring-primary/20' : 'bg-surface-container-lowest hover:border-outline'"
+                            >
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <div class="w-2 h-6 rounded-full shrink-0" :style="{ backgroundColor: route.color || '#ddd' }"></div>
+                                    <div class="min-w-0">
+                                        <p class="text-xs font-bold text-on-surface truncate leading-none">{{ route.name }}</p>
+                                        <div class="flex items-center gap-1 mt-1">
+                                            <span class="material-symbols-outlined text-[10px] text-on-surface-variant">{{ getIcon(route.vehicle_type?.name || '') }}</span>
+                                            <span class="text-[9px] text-on-surface-variant font-medium uppercase">{{ route.vehicle_type?.name || 'Route' }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <span class="font-mono text-[9px] bg-surface-container px-1.5 py-0.5 rounded border border-outline-variant/50 shrink-0">{{ route.code || '-' }}</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -554,6 +999,27 @@ function locateUser() {
         <main class="flex-1 relative bg-surface-dim">
             <div ref="mapContainer" class="w-full h-full z-0"></div>
             
+            <!-- Map Overlays Control HUD -->
+            <div class="absolute top-6 left-6 z-10 flex gap-2">
+                <div class="bg-surface/90 backdrop-blur-md border border-outline-variant rounded-xl shadow-lg p-2.5 flex items-center gap-4">
+                    <div class="flex items-center gap-2">
+                        <ToggleSwitch v-model="showRoutesOverlay" id="toggle-routes-overlay" />
+                        <label for="toggle-routes-overlay" class="text-xs font-bold text-on-surface cursor-pointer select-none flex items-center gap-1">
+                            <span class="material-symbols-outlined text-[16px]">route</span>
+                            Routes
+                        </label>
+                    </div>
+                    <div class="h-4 w-px bg-outline-variant"></div>
+                    <div class="flex items-center gap-2">
+                        <ToggleSwitch v-model="showStopsOverlay" id="toggle-stops-overlay" />
+                        <label for="toggle-stops-overlay" class="text-xs font-bold text-on-surface cursor-pointer select-none flex items-center gap-1">
+                            <span class="material-symbols-outlined text-[16px]">location_on</span>
+                            Stops
+                        </label>
+                    </div>
+                </div>
+            </div>
+
             <!-- Map Overlay UI -->
             <!-- <div v-if="!origin" class="absolute top-6 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
                 <div class="bg-primary/95 text-white px-5 py-2.5 rounded-full shadow-lg border border-white/20 text-xs font-bold flex items-center gap-2 backdrop-blur-sm">
@@ -627,5 +1093,15 @@ function locateUser() {
 :deep(.current-location-marker) {
     background: transparent;
     border: none;
+}
+:deep(.route-overlay-tooltip-custom) {
+    background: rgba(255, 255, 255, 0.95);
+    border: 1px solid var(--p-outline-variant);
+    border-radius: 8px;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    padding: 0 !important;
+}
+:deep(.route-overlay-tooltip-custom::before) {
+    border-right-color: rgba(255, 255, 255, 0.95) !important;
 }
 </style>

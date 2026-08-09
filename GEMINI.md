@@ -96,5 +96,6 @@ To maintain UI/UX consistency across the application, **always** prioritize usin
 - **Future Components:** Before creating any new UI component (e.g., Modals, Drawers, Pickers, Wrappers), check if a shared version exists.
  If the component is likely to be reused, it **must** be implemented as a shared component in `src/components/` or a shared composable in `src/composables/`.
 - **Button Styling & Component Uniformity:** Always use PrimeVue's `<Button>` component with the `outlined` style and corresponding theme severity colors (e.g., `severity="success"` for edit/pencil actions, `severity="danger"` for delete/trash actions, and default/primary for view/eye actions) inside DataTables and views. Avoid using raw HTML `<button>` or inconsistent button designs to maintain system-wide UX uniformity.
+- **Code Imports Ordering:** All imports must be defined at the very beginning of the script/file (first lines) or at the top before any variables, component state, or functions are declared.
 
 When implementing a new module, check `src/components/` and `src/composables/` for existing patterns before creating local ones. AI agents must strictly follow these established standards for all future tasks.

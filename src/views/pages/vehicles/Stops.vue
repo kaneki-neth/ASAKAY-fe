@@ -3,10 +3,15 @@ import { ref, onMounted, nextTick } from 'vue'
 import { FilterMatchMode } from '@primevue/core/api'
 import { useToast } from 'primevue/usetoast'
 import { listStops, createStop, updateStop, deleteStop } from '@/service/vehicles/stops'
+import { listRoutes } from '@/service/vehicles/routes'
+import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
 import { usePermissions } from '@/composables/usePermissions'
 import { useAppConfirm } from '@/composables/useAppConfirm'
 import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import AutoComplete from 'primevue/autocomplete'
+import MultiSelect from 'primevue/multiselect'
+import { watch } from 'vue'
 
 const L = (Leaflet as any).default || Leaflet
 
@@ -36,15 +41,14 @@ const initialForm = {
     latitude: null as number | null,
     longitude: null as number | null,
     place_name: '',
-    description: ''
+    description: '',
+    vehicle_type_ids: [] as number[]
 }
 
 const form = ref({ ...initialForm })
 const errors = ref<Record<string, string>>({})
 const isCreate = ref(true)
 
-import AutoComplete from 'primevue/autocomplete'
-import { watch } from 'vue'
 
 const stopSearchQuery = ref<any>(null)
 const stopSuggestions = ref<any[]>([])
@@ -125,10 +129,52 @@ const mapContainer = ref<HTMLElement | null>(null)
 let mapInstance: any = null
 let markerInstance: any = null
 
+const routes = ref<any[]>([])
+const vehicleTypes = ref<any[]>([])
+
+const getIcon = (name: string) => {
+    const n = name?.toLowerCase() || '';
+    if (n.includes('bus')) return 'directions_bus';
+    if (n.includes('jeep')) return 'commute';
+    if (n.includes('ferry') || n.includes('boat')) return 'directions_boat';
+    return 'commute';
+};
+
+function getVehicleTypesForStop(stop: any) {
+    if (!stop) return []
+    const types = new Map<string, any>()
+    
+    // Explicit vehicle types
+    if (stop.vehicle_types && Array.isArray(stop.vehicle_types)) {
+        stop.vehicle_types.forEach((type: any) => {
+            types.set(type.name, type)
+        })
+    }
+    
+    // Implicit from routes
+    if (routes.value && routes.value.length > 0) {
+        routes.value.forEach(route => {
+            const hasStop = route.stops?.some((s: any) => s.id === stop.id)
+            if (hasStop && route.vehicle_type) {
+                types.set(route.vehicle_type.name, route.vehicle_type)
+            }
+        })
+    }
+    
+    return Array.from(types.values())
+}
+
 async function loadData() {
     loading.value = true
     try {
-        stops.value = await listStops()
+        const [stopsData, routesData, typesData] = await Promise.all([
+            listStops(),
+            listRoutes(),
+            getVehicleTypeOptions()
+        ])
+        stops.value = stopsData
+        routes.value = routesData
+        vehicleTypes.value = typesData
     } catch (e) {
         toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load stops' })
     } finally {
@@ -281,7 +327,10 @@ function updateMarker() {
 
 function openNew() {
     isCreate.value = true
-    form.value = { ...initialForm }
+    form.value = {
+        ...initialForm,
+        vehicle_type_ids: []
+    }
     errors.value = {}
     dialog.value = true
     nextTick(async () => {
@@ -299,7 +348,8 @@ function editRecord(data: any) {
         latitude: parseFloat(data.latitude),
         longitude: parseFloat(data.longitude),
         place_name: data.address || `Pin at ${parseFloat(data.latitude).toFixed(4)}, ${parseFloat(data.longitude).toFixed(4)}`,
-        description: data.description || ''
+        description: data.description || '',
+        vehicle_type_ids: data.vehicle_type_ids || []
     }
     errors.value = {}
     dialog.value = true
@@ -339,7 +389,28 @@ function updateAllStopsMarkers() {
             })
         }).addTo(mapInstance)
 
-        sm.bindPopup(`<div style="font-family: 'Geist', sans-serif; font-size: 11px; font-weight: bold; color: #1e293b; padding: 2px;">${stop.name}</div>`)
+        const stopTypes = getVehicleTypesForStop(stop)
+        let popupHtml = `
+            <div style="font-family: 'Geist', sans-serif; padding: 2px;">
+                <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 4px;">${stop.name}</div>
+        `
+        if (stopTypes.length > 0) {
+            popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">`
+            stopTypes.forEach(type => {
+                popupHtml += `
+                    <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
+                        <span class="material-symbols-outlined" style="font-size: 10px;">${getIcon(type.name)}</span>
+                        ${type.name}
+                    </span>
+                `
+            })
+            popupHtml += `</div>`
+        } else {
+            popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 2px;">No stopping vehicles</div>`
+        }
+        popupHtml += `</div>`
+
+        sm.bindPopup(popupHtml)
         allStopsMarkers.push(sm)
     })
 }
@@ -416,7 +487,7 @@ function initViewMap() {
         attribution: '© OpenStreetMap contributors'
     }).addTo(viewMapInstance)
 
-    L.marker(center, {
+    const marker = L.marker(center, {
         icon: L.divIcon({
             className: 'custom-stop-marker',
             html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
@@ -424,6 +495,29 @@ function initViewMap() {
             iconAnchor: [15, 30]
         })
     }).addTo(viewMapInstance)
+
+    const stopTypes = getVehicleTypesForStop(selectedRecord.value)
+    let popupHtml = `
+        <div style="font-family: 'Geist', sans-serif; padding: 2px;">
+            <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 4px;">${selectedRecord.value.name}</div>
+    `
+    if (stopTypes.length > 0) {
+        popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">`
+        stopTypes.forEach(type => {
+            popupHtml += `
+                <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
+                    <span class="material-symbols-outlined" style="font-size: 10px;">${getIcon(type.name)}</span>
+                    ${type.name}
+                </span>
+            `
+        })
+        popupHtml += `</div>`
+    } else {
+        popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 2px;">No stopping vehicles</div>`
+    }
+    popupHtml += `</div>`
+
+    marker.bindPopup(popupHtml).openPopup()
 }
 
 function cleanupViewMap() {
@@ -483,6 +577,23 @@ function cleanupViewMap() {
                     </template>
                 </Column>
 
+                <Column header="Vehicle Types" class="w-36 max-w-[150px] !whitespace-normal">
+                    <template #body="{ data }">
+                        <div class="flex flex-wrap gap-1">
+                            <span v-if="getVehicleTypesForStop(data).length === 0" class="text-xs text-on-surface-variant italic">-</span>
+                            <span 
+                                v-else 
+                                v-for="type in getVehicleTypesForStop(data)" 
+                                :key="type.id"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[8px] font-bold uppercase tracking-wide border border-primary/10 shrink-0"
+                            >
+                                <span class="material-symbols-outlined text-[10px]">{{ getIcon(type.name) }}</span>
+                                {{ type.name }}
+                            </span>
+                        </div>
+                    </template>
+                </Column>
+
                 <Column header="Actions" class="w-40 text-right">
                     <template #body="{ data }">
                         <div class="flex gap-2 justify-start">
@@ -518,6 +629,20 @@ function cleanupViewMap() {
                             inputClass="w-full text-xs text-on-surface border border-outline-variant rounded-lg p-2.5 focus:outline-none focus:border-primary"
                         />
                         <small v-if="errors.location" class="p-error">{{ errors.location }}</small>
+                    </div>
+
+                    <div class="space-y-1">
+                        <label class="text-sm font-medium">Stopping Vehicle Types</label>
+                        <MultiSelect 
+                            v-model="form.vehicle_type_ids" 
+                            :options="vehicleTypes" 
+                            optionLabel="name" 
+                            optionValue="id" 
+                            placeholder="Select Vehicle Types" 
+                            :maxSelectedLabels="3" 
+                            class="w-full text-xs"
+                            inputClass="text-xs"
+                        />
                     </div>
 
                     <div class="space-y-1 flex-1 flex flex-col">
@@ -606,6 +731,22 @@ function cleanupViewMap() {
                         <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Coordinates</label>
                         <span class="font-mono text-xs text-outline">{{ selectedRecord.latitude }}, {{ selectedRecord.longitude }}</span>
                     </div>
+
+                    <div class="space-y-1">
+                        <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Stopping Vehicle Types</label>
+                        <div class="flex flex-wrap gap-1.5 p-3 bg-surface-container-low border border-outline-variant rounded-lg">
+                            <span v-if="getVehicleTypesForStop(selectedRecord).length === 0" class="text-xs text-on-surface-variant italic">No vehicle types stop here</span>
+                            <span 
+                                v-else 
+                                v-for="type in getVehicleTypesForStop(selectedRecord)" 
+                                :key="type.id"
+                                class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-bold text-[9px] uppercase tracking-wider bg-primary/10 text-primary border border-primary/20"
+                            >
+                                <span class="material-symbols-outlined text-[12px]">{{ getIcon(type.name) }}</span>
+                                {{ type.name }}
+                            </span>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="col-span-12 lg:col-span-7 relative border border-outline-variant rounded-xl overflow-hidden min-h-[350px]">
@@ -639,5 +780,25 @@ function cleanupViewMap() {
 }
 :deep(.p-datatable-tbody > tr) {
     cursor: pointer;
+}
+</style>
+
+<style>
+.p-multiselect-header .p-checkbox {
+    overflow: visible !important;
+    margin-right: 32px !important;
+    position: relative !important;
+    cursor: pointer !important;
+}
+.p-multiselect-header .p-checkbox::after {
+    content: "All" !important;
+    position: absolute !important;
+    left: 24px !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+    color: var(--text-color, #1e293b) !important;
+    white-space: nowrap !important;
 }
 </style>

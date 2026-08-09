@@ -20,3 +20,29 @@
 | 2026-08-09 | Features | Medium | Conditional Stop Marker Dragging | Updated Stops.vue map marker to be draggable only when editing existing stops and non-draggable when adding/creating. |
 | 2026-08-09 | Features | Medium | Toggle All Stops on Route Map | Added HUD toggle and map control button to overlay all physical stops on the route creator map with click-to-show stop names. |
 | 2026-08-09 | Features | Medium | Toggle All Stops in Stop Dialog | Added a location toggle button to the map controls in the stop creation/edit dialog in Stops.vue to display other stops. |
+| 2026-08-09 | Map Features | High | Navigator Map Overlays | Renamed "Transport Mode" to "Vehicle Type" and added map HUD overlays to show/hide all routes (filtered by chosen vehicle types with sticky tooltips) and stops (with popup names). |
+| 2026-08-09 | Features | High | Flexible Routing Fallback | Implemented client-side Hail-and-Ride pathfinder in Navigator.vue that automatically triggers if the backend /navigate API fails or returns empty, matching lines within 400m. |
+| 2026-08-09 | Features | Medium | Route Vehicle Type Pills | Added display of premium vehicle type pills with corresponding icons on recommended route cards and route details in Navigator.vue. |
+| 2026-08-09 | Systems | Medium | Suppress Fallback Error Toasts | Added skipErrorToast option support in api.ts response interceptor and applied it to the /navigate request. |
+| 2026-08-09 | Map Features | High | Draggable Origin/Dest Pins | Enabled draggable start and destination markers in Navigator.vue, with dragend listeners that update coordinates, geocode names, and recalculate routes. |
+| 2026-08-09 | Design | Medium | Start/Destination Pin Labels | Created text labels ("START" / "DESTINATION") inside Leaflet divIcons directly above origin and destination pins for easy identification. |
+| 2026-08-09 | Features | Medium | Available Routes Sidebar Section | Added separator divider and an "All Available Routes" list in the Navigator sidebar. Supports filtering and clicking to highlight/focus route path on the map. |
+| 2026-08-09 | Features | High | Vehicle Types in Stops | Integrated routes with stops to list matching vehicle types inside Stops datatable, map marker popups, and the stop details dialog. |
+| 2026-08-09 | Features | High | Edit/Create Stop Vehicle Types | Added MultiSelect to select and store vehicle types during stop creation/edit. Migrated database table, updated Eloquent relationships, validation, and backend service to support this capability. |
+| 2026-08-09 | Features | Medium | Select All Label in Stops Multiselect | Styled select-all checkbox in PrimeVue MultiSelect dropdown header inside Stop creation/edit forms via global CSS rules to show the label "All" next to it (supporting body-appended portal overlay). |
+| 2026-08-09 | Design | Medium | Optimized Stops Table Badge Layout | Redesigned the "Vehicle Types" column inside the stops datatable to use smaller compact badges, normal word wrap, and a maximum width constraint to prevent stretching. |
+| 2026-08-10 | Features | High | Path Connector Anchor Selection | Implemented custom connector selection in RouteForm.vue. Users can click any existing anchor pin to highlight it, causing subsequent clicks on the map to extend/insert the path directly from that point instead of defaulting to the last pin. |
+
+
+
+
+
+
+
+
+
+
+
+
+
+

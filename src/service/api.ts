@@ -34,7 +34,9 @@ api.interceptors.response.use(
 			}
 		}
 
-		emitError(message)
+		if (!error?.config?.skipErrorToast) {
+			emitError(message)
+		}
 
 		if (status === 401) {
 			localStorage.removeItem('token')

@@ -61,6 +61,7 @@ const form = ref({
 })
 
 const userClicks = ref<{ lat: number, lng: number }[]>([])
+const selectedAnchorIndex = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
 
 async function fetchVehiclesForType() {
@@ -178,6 +179,7 @@ async function loadData() {
                     }
                 }
             }
+            selectedAnchorIndex.value = userClicks.value.length > 0 ? userClicks.value.length - 1 : null
         }
     } catch (e) {
         toast.add({ severity: 'error', summary: 'Error', detail: 'Failed to load data' })
@@ -225,13 +227,21 @@ function initMap() {
         if (userClicks.value.length >= 2) {
             const insertIdx = findClosestSegmentIndex(clickedLatLng, userClicks.value)
             userClicks.value.splice(insertIdx, 0, { lat: clickedLatLng.lat, lng: clickedLatLng.lng })
+            selectedAnchorIndex.value = insertIdx
             await recalculatePath()
         }
     })
 
     mapInstance.on('click', async (e: any) => {
         const newPoint = { lat: e.latlng.lat, lng: e.latlng.lng }
-        userClicks.value.push(newPoint)
+        if (selectedAnchorIndex.value !== null && selectedAnchorIndex.value >= 0 && selectedAnchorIndex.value < userClicks.value.length) {
+            const insertIdx = selectedAnchorIndex.value + 1
+            userClicks.value.splice(insertIdx, 0, newPoint)
+            selectedAnchorIndex.value = insertIdx
+        } else {
+            userClicks.value.push(newPoint)
+            selectedAnchorIndex.value = userClicks.value.length - 1
+        }
         await recalculatePath()
     })
 
@@ -316,27 +326,49 @@ function updateMapElements() {
     const path = form.value.polyline.map(p => [p.lat, p.lng])
     polylineLayer.setLatLngs(path).setStyle({ color })
 
+    // Check bounds of selected anchor index
+    if (selectedAnchorIndex.value !== null && (selectedAnchorIndex.value >= userClicks.value.length || selectedAnchorIndex.value < 0)) {
+        selectedAnchorIndex.value = userClicks.value.length > 0 ? userClicks.value.length - 1 : null
+    }
+
     pointMarkers.forEach(m => m.remove())
     pointMarkers = []
     userClicks.value.forEach((p, index) => {
+        const isSelected = selectedAnchorIndex.value === index
+        const markerHtml = isSelected
+            ? `<div style="background-color: ${color}; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 0 8px ${color}; transition: all 0.15s ease-in-out;"></div>`
+            : `<div style="background-color: white; width: 12px; height: 12px; border-radius: 50%; border: 2px solid ${color}; box-shadow: 0 0 5px rgba(0,0,0,0.2); transition: all 0.15s ease-in-out;"></div>`
+
         const m = L.marker([p.lat, p.lng], { 
             draggable: true,
             icon: L.divIcon({
                 className: 'custom-anchor',
-                html: `<div style="background-color: white; width: 12px; height: 12px; border-radius: 50%; border: 2px solid ${color}; box-shadow: 0 0 5px rgba(0,0,0,0.2);"></div>`,
-                iconSize: [12, 12],
-                iconAnchor: [6, 6]
+                html: markerHtml,
+                iconSize: isSelected ? [14, 14] : [12, 12],
+                iconAnchor: isSelected ? [7, 7] : [6, 6]
             })
         }).addTo(mapInstance)
         
+        m.on('click', (ev: any) => {
+            L.DomEvent.stopPropagation(ev)
+            if (selectedAnchorIndex.value === index) {
+                selectedAnchorIndex.value = null // Toggle off, will fall back to appending to end
+            } else {
+                selectedAnchorIndex.value = index
+            }
+            updateMapElements()
+        })
+
         m.on('dragend', async (ev: any) => {
             userClicks.value[index] = { lat: ev.target.getLatLng().lat, lng: ev.target.getLatLng().lng }
             await recalculatePath()
         })
 
         // Double-click to remove anchor point immediately
-        m.on('dblclick', async () => {
+        m.on('dblclick', async (ev: any) => {
+            L.DomEvent.stopPropagation(ev)
             userClicks.value.splice(index, 1)
+            selectedAnchorIndex.value = index > 0 ? index - 1 : (userClicks.value.length > 0 ? 0 : null)
             await recalculatePath()
         })
 
@@ -355,6 +387,7 @@ function updateMapElements() {
             btn.className = 'mt-1 px-2 py-1 text-[10px] bg-red-500 hover:bg-red-600 text-white rounded cursor-pointer font-bold border-none transition-colors'
             btn.onclick = async () => {
                 userClicks.value.splice(index, 1)
+                selectedAnchorIndex.value = index > 0 ? index - 1 : (userClicks.value.length > 0 ? 0 : null)
                 await recalculatePath()
             }
             container.appendChild(btn)

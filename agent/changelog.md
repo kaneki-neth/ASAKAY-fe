@@ -23,3 +23,29 @@
 | 2026-08-09 | Conditional Stop Marker Dragging | Stop Management | Updated Stops.vue map marker so that it is only draggable when editing already existing stops. For newly added/created stops, the marker is non-draggable, and the "Draggable Marker" UI badge is hidden. |
 | 2026-08-09 | Toggle All Stops on Route Map | Route Management | Implemented a map layers toggle button (top-right controls) and a HUD toggle switch inside Path Architect in RouteForm.vue to display/hide all created stops. Stops are loaded from the database, rendered as slate SVG pins, and clicking them displays a Leaflet popup showing their names. |
 | 2026-08-09 | Toggle All Stops in Stop Dialog | Stop Management | Added a map controls toggle button (floating Controls) to the Map in Stops.vue's creation/edit dialog, allowing users to toggle all other stops on the map. Shows their names in a Leaflet popup on click. |
+| 2026-08-09 | Navigator Map Overlays | Navigator Module | Renamed "Transport Mode" to "Vehicle Type" in sidebar. Added map overlays control HUD (top-left of map) containing ToggleSwitches for displaying all routes filtered by active vehicle type selections (with sticky name tooltips) and all physical stops (purple markers showing names in popups). |
+| 2026-08-09 | Flexible Routing Fallback | Navigator Module | Implemented client-side Hail-and-Ride (proximity-based) pathfinding fallback. Runs if the backend /navigate endpoint fails or returns no routes, computing boarding/alighting points within 400m along the route's polyline and calculating walking/riding segments seamlessly. |
+| 2026-08-09 | Route Vehicle Type Pills | Navigator Module | Added helper functions to resolve vehicle types for recommended route segments and display premium vehicle type pills/icons on each recommended route card and segment detail. |
+| 2026-08-09 | Suppress Fallback Error Toasts | API Service | Configured Axios response interceptor to check for skipErrorToast config, and enabled it on the Navigator /navigate request to suppress redundant error popups during client-side fallback routing. |
+| 2026-08-09 | Draggable Origin/Dest Pins | Navigator Module | Configured origin and destination map pins to be draggable. Listens to dragend events to dynamically resolve new coordinates, geocode addresses, and trigger pathfinding searches. Swapped pins re-bind events correctly. |
+| 2026-08-09 | Start/Destination Pin Labels | Navigator Module | Created floating text badge indicators ("Start" and "Destination") directly above the map pin teardrops inside the Leaflet divIcon template for easy identification. |
+| 2026-08-09 | Available Routes Sidebar Section | Navigator Module | Added a visual divider separator and a new "All Available Routes" section to the sidebar, listing all routes matching active vehicle type filters. Clicking an available route focuses it on the map and toggles its overlay polyline. |
+| 2026-08-09 | Vehicle Types in Stops | Stops & Navigator | Integrated stops with routes to dynamically identify stopping vehicles. Added a "Vehicle Types" column in the Stops list datatable, added popup listings on map stop pins in both Stops and Navigator pages, and added a detailed "Stopping Vehicle Types" card in the read-only stop details dialog. |
+| 2026-08-09 | Edit/Create Stop Vehicle Types | Stops & Backend API | Added a MultiSelect component to allow selecting vehicle types during creation and update of stops in Stops.vue. Added a pivot table migration, updated Stop model relationships with auto-eager loading, and updated form requests validation and service classes on Laravel backend to sync associations. |
+| 2026-08-09 | Select All Label in Stops Multiselect | Stop Management | Added a clear global CSS-based "All" text label next to the select-all checkbox in the PrimeVue MultiSelect dropdown header inside the Stop Form (targeting body-appended portal overlay). |
+| 2026-08-09 | Optimized Stops Table Badge Layout | Stop Management | Redesigned the "Vehicle Types" column in the Stops datatable to use compact badges and allow wrapping text layout (!whitespace-normal), preventing table column stretching. |
+| 2026-08-10 | Path Connector Anchor Selection | Route Creator Map | Implemented connector selection for path builder anchors in RouteForm.vue. Clicking an anchor highlights it (glowing badge) and configures subsequent map clicks or line splits to insert new points after the selection, allowing paths to be extended from any intermediate point. Deletions auto-rebind active connector correctly. |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
