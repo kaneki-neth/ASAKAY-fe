@@ -28,7 +28,7 @@ const loading = ref(false)
 const dialog = ref(false)
 const dialogLoading = ref(false)
 
-const showAllStops = ref(false)
+const showAllStops = ref(true)
 let allStopsMarkers: any[] = []
 
 const filters = ref({
@@ -391,11 +391,14 @@ function updateAllStopsMarkers() {
 
         const stopTypes = getVehicleTypesForStop(stop)
         let popupHtml = `
-            <div style="font-family: 'Geist', sans-serif; padding: 2px;">
-                <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 4px;">${stop.name}</div>
+            <div style="font-family: 'Geist', sans-serif; padding: 2px; min-width: 150px;">
+                <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 2px;">${stop.name}</div>
         `
+        if (stop.description) {
+            popupHtml += `<div style="font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 4px; white-space: pre-wrap;">${stop.description}</div>`
+        }
         if (stopTypes.length > 0) {
-            popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">`
+            popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; border-top: ${stop.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${stop.description ? '0' : '4px'};">`
             stopTypes.forEach(type => {
                 popupHtml += `
                     <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
@@ -406,7 +409,7 @@ function updateAllStopsMarkers() {
             })
             popupHtml += `</div>`
         } else {
-            popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 2px;">No stopping vehicles</div>`
+            popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 6px; border-top: ${stop.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${stop.description ? '0' : '4px'};">No stopping vehicles</div>`
         }
         popupHtml += `</div>`
 
@@ -498,11 +501,14 @@ function initViewMap() {
 
     const stopTypes = getVehicleTypesForStop(selectedRecord.value)
     let popupHtml = `
-        <div style="font-family: 'Geist', sans-serif; padding: 2px;">
-            <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 4px;">${selectedRecord.value.name}</div>
+        <div style="font-family: 'Geist', sans-serif; padding: 2px; min-width: 150px;">
+            <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 2px;">${selectedRecord.value.name}</div>
     `
+    if (selectedRecord.value.description) {
+        popupHtml += `<div style="font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 4px; white-space: pre-wrap;">${selectedRecord.value.description}</div>`
+    }
     if (stopTypes.length > 0) {
-        popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">`
+        popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; border-top: ${selectedRecord.value.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${selectedRecord.value.description ? '0' : '4px'};">`
         stopTypes.forEach(type => {
             popupHtml += `
                 <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
@@ -513,7 +519,7 @@ function initViewMap() {
         })
         popupHtml += `</div>`
     } else {
-        popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 2px;">No stopping vehicles</div>`
+        popupHtml += `<div style="font-size: 9px; color: #64748b; font-style: italic; margin-top: 6px; border-top: ${selectedRecord.value.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${selectedRecord.value.description ? '0' : '4px'};">No stopping vehicles</div>`
     }
     popupHtml += `</div>`
 
@@ -548,7 +554,7 @@ function cleanupViewMap() {
                 :value="stops" 
                 :loading="loading" 
                 v-model:filters="filters" 
-                :globalFilterFields="['name', 'address']"
+                :globalFilterFields="['name', 'address', 'description']"
                 @clear="filters.global.value = null"
                 @refresh="loadData"
             >
@@ -568,6 +574,12 @@ function cleanupViewMap() {
                 <Column field="address" header="Address" sortable>
                     <template #body="{ data }">
                         <span class="text-xs text-on-surface-variant line-clamp-1 max-w-xs">{{ data.address || '-' }}</span>
+                    </template>
+                </Column>
+
+                <Column field="description" header="Notes & Landmarks" sortable>
+                    <template #body="{ data }">
+                        <span class="text-xs text-on-surface-variant line-clamp-2 max-w-xs whitespace-pre-wrap">{{ data.description || '-' }}</span>
                     </template>
                 </Column>
 

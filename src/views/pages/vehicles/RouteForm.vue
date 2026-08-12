@@ -30,7 +30,7 @@ const vehiclesList = ref<any[]>([])
 const availableStops = ref<any[]>([])
 const suggestedStops = ref<any[]>([])
 
-const showAllStops = ref(false)
+const showAllStops = ref(true)
 let allStopsMarkers: any[] = []
 
 const vehicleDialog = ref(false)
@@ -63,6 +63,14 @@ const form = ref({
 const userClicks = ref<{ lat: number, lng: number }[]>([])
 const selectedAnchorIndex = ref<number | null>(null)
 const errors = ref<Record<string, string>>({})
+
+const getIcon = (name: string) => {
+    const n = name?.toLowerCase() || ''
+    if (n.includes('jeepney')) return 'minor_crash'
+    if (n.includes('bus')) return 'directions_bus'
+    if (n.includes('van')) return 'airport_shuttle'
+    return 'directions_car'
+}
 
 async function fetchVehiclesForType() {
     if (!form.value.vehicle_type_id) {
@@ -411,6 +419,30 @@ function updateMapElements() {
                 iconAnchor: [15, 30]
             })
         }).addTo(mapInstance)
+        
+        let popupHtml = `
+            <div style="font-family: 'Geist', sans-serif; padding: 2px; min-width: 150px;">
+                <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 2px;">${stop.name}</div>
+        `
+        if (stop.description) {
+            popupHtml += `<div style="font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 4px; white-space: pre-wrap;">${stop.description}</div>`
+        }
+        const stopTypes = stop.vehicle_types || []
+        if (stopTypes.length > 0) {
+            popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; border-top: ${stop.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${stop.description ? '0' : '4px'};">`
+            stopTypes.forEach((type: any) => {
+                popupHtml += `
+                    <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
+                        <span class="material-symbols-outlined" style="font-size: 10px;">${getIcon(type.name || '')}</span>
+                        ${type.name}
+                    </span>
+                `
+            })
+            popupHtml += `</div>`
+        }
+        popupHtml += `</div>`
+
+        sm.bindPopup(popupHtml)
         sm.bindTooltip(stop.name)
         stopMarkers.push(sm)
     })
@@ -436,7 +468,29 @@ function updateAllStopsMarkers() {
             })
         }).addTo(mapInstance)
 
-        sm.bindPopup(`<div style="font-family: 'Geist', sans-serif; font-size: 11px; font-weight: bold; color: #1e293b; padding: 2px;">${stop.name}</div>`)
+        const stopTypes = stop.vehicle_types || []
+        let popupHtml = `
+            <div style="font-family: 'Geist', sans-serif; padding: 2px; min-width: 150px;">
+                <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 2px;">${stop.name}</div>
+        `
+        if (stop.description) {
+            popupHtml += `<div style="font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 4px; white-space: pre-wrap;">${stop.description}</div>`
+        }
+        if (stopTypes.length > 0) {
+            popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; border-top: ${stop.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${stop.description ? '0' : '4px'};">`
+            stopTypes.forEach((type: any) => {
+                popupHtml += `
+                    <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
+                        <span class="material-symbols-outlined" style="font-size: 10px;">${getIcon(type.name || '')}</span>
+                        ${type.name}
+                    </span>
+                `
+            })
+            popupHtml += `</div>`
+        }
+        popupHtml += `</div>`
+
+        sm.bindPopup(popupHtml)
         allStopsMarkers.push(sm)
     })
 }

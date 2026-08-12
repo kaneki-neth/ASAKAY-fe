@@ -35,6 +35,7 @@
 | 2026-08-09 | Select All Label in Stops Multiselect | Stop Management | Added a clear global CSS-based "All" text label next to the select-all checkbox in the PrimeVue MultiSelect dropdown header inside the Stop Form (targeting body-appended portal overlay). |
 | 2026-08-09 | Optimized Stops Table Badge Layout | Stop Management | Redesigned the "Vehicle Types" column in the Stops datatable to use compact badges and allow wrapping text layout (!whitespace-normal), preventing table column stretching. |
 | 2026-08-10 | Path Connector Anchor Selection | Route Creator Map | Implemented connector selection for path builder anchors in RouteForm.vue. Clicking an anchor highlights it (glowing badge) and configures subsequent map clicks or line splits to insert new points after the selection, allowing paths to be extended from any intermediate point. Deletions auto-rebind active connector correctly. |
+| 2026-08-13 | Display Stop Notes & Default Stops On | Stop Management | Added a 'Notes & Landmarks' (description) column to the Stops list table and allowed global search filtering on descriptions. Upgraded Leaflet map stop popups across Stops, Routes, RouteForm, and Navigator views to display stop descriptions/notes and stopping vehicle types. Configured all maps to display stops overlay by default on page load. |
 
 
 
