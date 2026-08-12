@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { getDashboardSummary, getRecentRouteActivity } from '@/service/admin/dashboard';
+import { listRoutes, getRoute } from '@/service/vehicles/routes';
 import * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -21,18 +22,97 @@ const loading = ref(true);
 
 // Map related
 const mapContainer = ref<HTMLElement | null>(null);
+const allRoutes = ref<any[]>([]);
+const selectedRouteId = ref<number | null>(null);
 let mapInstance: any = null;
+let routeLayers: Record<number, any> = {};
+let stopMarkers: any[] = [];
+let highlightedPolyline: any = null;
+let systemBounds: any = null;
+
+const getIcon = (name: string) => {
+    const n = name?.toLowerCase() || '';
+    if (n.includes('jeepney')) return 'minor_crash';
+    if (n.includes('bus')) return 'directions_bus';
+    if (n.includes('van')) return 'airport_shuttle';
+    return 'directions_car';
+};
+
+function createRoutePopupContent(route: any) {
+    const typesList = route.vehicle_types?.map((vt: any) => vt.name).join(', ') || 'Route';
+    const typesIcons = route.vehicle_types?.map((vt: any) => `<span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle; margin-right: 2px;">${getIcon(vt.name)}</span>`).join(' ') || '';
+    const stopsCount = route.stops?.length || 0;
+    const startStop = route.stops?.[0]?.name || '-';
+    const endStop = route.stops?.[route.stops?.length - 1]?.name || '-';
+    
+    const vehiclesList = route.vehicles?.map((v: any) => v.code || v.name).join(', ') || '-';
+    
+    const statusText = route.status || 'Active';
+    const isActive = statusText.toLowerCase() === 'active';
+    const statusColor = isActive ? '#10B981' : '#EF4444';
+    const statusBg = isActive ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)';
+
+    return `
+        <div style="font-family: 'Geist', sans-serif; padding: 4px; min-width: 240px; color: #1e293b;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0;">
+                <span style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; background-color: ${statusBg}; color: ${statusColor}; font-size: 9px; font-weight: bold; border-radius: 9999px; text-transform: uppercase; border: 1px solid ${statusColor}30;">
+                    ${statusText}
+                </span>
+                <span style="font-family: monospace; font-size: 10px; background-color: #f1f5f9; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0; color: #475569; font-weight: bold;">
+                    Code: ${route.code || '-'}
+                </span>
+            </div>
+            
+            <div style="font-size: 13px; font-weight: bold; color: #0f172a; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: ${route.color || '#006a69'}; flex-shrink: 0;"></span>
+                <span>${route.name}</span>
+            </div>
+
+            <div style="font-size: 11px; color: #006a69; font-weight: 600; display: flex; align-items: center; gap: 4px; margin-bottom: 8px;">
+                ${typesIcons}
+                <span>${typesList}</span>
+            </div>
+
+            <div style="font-size: 10px; border-top: 1px solid #e2e8f0; padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+                <div style="display: flex; justify-content: space-between;">
+                    <span style="color: #64748b;">Total Stops:</span>
+                    <span style="font-weight: bold; color: #0f172a;">${stopsCount} stops</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 2px;">
+                    <span style="color: #64748b;">Terminals:</span>
+                    <div style="padding-left: 8px; border-left: 2px solid rgba(0, 106, 105, 0.2); display: flex; flex-direction: column; gap: 2px; margin-top: 2px;">
+                        <div style="display: flex; align-items: center; gap: 4px; font-size: 10px;">
+                            <span style="width: 5px; height: 5px; border-radius: 50%; background-color: #10B981; flex-shrink: 0;"></span>
+                            <span style="color: #334155; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;" title="${startStop}">${startStop}</span>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 4px; font-size: 10px;">
+                            <span style="width: 5px; height: 5px; border-radius: 50%; background-color: #EF4444; flex-shrink: 0;"></span>
+                            <span style="color: #334155; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px;" title="${endStop}">${endStop}</span>
+                        </div>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="color: #64748b;">Assigned Vehicles:</span>
+                    <span style="font-weight: 500; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px;" title="${vehiclesList}">${vehiclesList}</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
 
 onMounted(async () => {
     loading.value = true;
     try {
-        const [summaryData, activityData] = await Promise.all([
+        const [summaryData, activityData, routesData] = await Promise.all([
             getDashboardSummary(),
-            getRecentRouteActivity(5)
+            getRecentRouteActivity(5),
+            listRoutes({ per_page: 100 })
         ]);
         
         summary.value = summaryData;
         recentActivity.value = activityData;
+        allRoutes.value = routesData;
         
         nextTick(() => {
             initMap();
@@ -54,35 +134,203 @@ function initMap() {
     if (!mapContainer.value || mapInstance) return;
 
     try {
-        // Manila Center
-        const center = [14.5995, 120.9842];
+        const defaultCenter: [number, number] = [14.5995, 120.9842];
         
         mapInstance = L.map(mapContainer.value, {
             zoomControl: false,
             attributionControl: false
-        }).setView(center, 12);
+        }).setView(defaultCenter, 12);
         
-        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            maxZoom: 19
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+            attribution: '© OpenStreetMap contributors'
         }).addTo(mapInstance);
 
-        // Add some mock route coverage lines
-        const mockPaths = [
-            [[14.6095, 120.9842], [14.5547, 121.0244]],
-            [[14.6300, 121.0300], [14.5900, 120.9700]],
-            [[14.5500, 120.9800], [14.6200, 121.0500]]
-        ];
+        // Draw system-wide route coverage lines
+        const groupPoints: any[] = [];
+        routeLayers = {};
 
-        mockPaths.forEach(path => {
-            L.polyline(path, {
-                color: '#006a69',
-                weight: 4,
-                opacity: 0.6
-            }).addTo(mapInstance);
+        allRoutes.value.forEach(route => {
+            if (route.polyline && route.polyline.length > 0) {
+                const latlngs = route.polyline.map((p: any) => [p.lat, p.lng]);
+                latlngs.forEach((pt: any) => groupPoints.push(pt));
+
+                // Visible line (rendered thin and semi-transparent)
+                const visiblePolyline = L.polyline(latlngs, {
+                    color: route.color || '#006a69',
+                    weight: 4,
+                    opacity: 0.5,
+                    interactive: false
+                }).addTo(mapInstance);
+
+                // Invisible thick interactive overlay (handles all clicks and hovers)
+                const interactivePolyline = L.polyline(latlngs, {
+                    color: route.color || '#006a69',
+                    weight: 16,
+                    opacity: 0.0001,
+                    interactive: true
+                }).addTo(mapInstance);
+
+                const typesList = route.vehicle_types?.map((vt: any) => vt.name).join(', ') || 'Route';
+                const typesIcons = route.vehicle_types?.map((vt: any) => `<span class="material-symbols-outlined text-[12px]">${getIcon(vt.name)}</span>`).join(' ') || '';
+
+                interactivePolyline.bindTooltip(`
+                    <div class="font-geist p-1">
+                        <div class="font-bold text-xs text-primary flex items-center gap-1 mb-0.5">
+                            ${typesIcons}
+                            ${typesList}
+                        </div>
+                        <div class="font-bold text-sm text-on-surface">${route.name}</div>
+                        <div class="text-[10px] text-on-surface-variant mt-0.5">${route.stops?.length || 0} stops • Code: ${route.code || '-'}</div>
+                    </div>
+                `, { sticky: true });
+
+                interactivePolyline.bindPopup(createRoutePopupContent(route));
+                interactivePolyline.on('click', (e: any) => {
+                    selectRoute(route.id, e.latlng);
+                });
+
+                routeLayers[route.id] = visiblePolyline;
+            }
         });
+
+        // Fit map bounds to show all routes if available
+        if (groupPoints.length > 0) {
+            systemBounds = L.polyline(groupPoints).getBounds();
+            mapInstance.fitBounds(systemBounds, { padding: [50, 50] });
+        }
 
     } catch (error) {
         console.error('Failed to initialize map:', error);
+    }
+}
+
+async function selectRoute(routeId: number, clickLatLng?: any) {
+    if (!mapInstance) return;
+
+    // Clear previous highlights and markers
+    stopMarkers.forEach(m => m.remove());
+    stopMarkers = [];
+
+    if (highlightedPolyline) {
+        highlightedPolyline.remove();
+        highlightedPolyline = null;
+    }
+
+    selectedRouteId.value = routeId;
+
+    // Point/scroll the map below into view
+    if (mapContainer.value) {
+        mapContainer.value.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    try {
+        const routeData = await getRoute(routeId);
+        if (!routeData) return;
+
+        // Draw highlighted route polyline on top
+        if (routeData.polyline && routeData.polyline.length > 0) {
+            const latlngs = routeData.polyline.map((p: any) => [p.lat, p.lng]);
+            // Visible highlighted polyline
+            const visibleHighlight = L.polyline(latlngs, {
+                color: routeData.color || '#006a69',
+                weight: 8,
+                opacity: 0.95,
+                interactive: false
+            });
+
+            // Invisible interactive overlay for highlight
+            const interactiveHighlight = L.polyline(latlngs, {
+                color: routeData.color || '#006a69',
+                weight: 20,
+                opacity: 0.0001,
+                interactive: true
+            });
+
+            interactiveHighlight.bindPopup(createRoutePopupContent(routeData));
+            if (clickLatLng) {
+                interactiveHighlight.openPopup(clickLatLng);
+            }
+
+            highlightedPolyline = L.featureGroup([visibleHighlight, interactiveHighlight]).addTo(mapInstance);
+
+            // Fit bounds to selected route
+            mapInstance.fitBounds(visibleHighlight.getBounds(), { padding: [50, 50] });
+        }
+
+        // Draw route stops sequence
+        const stops = routeData.stops || [];
+        const routeColor = routeData.color || '#006a69';
+
+        stops.forEach((stop: any, idx: number) => {
+            const isStart = idx === 0;
+            const isEnd = idx === stops.length - 1;
+            const pinColor = isStart ? '#10B981' : isEnd ? '#EF4444' : routeColor;
+
+            const sm = L.marker([stop.latitude, stop.longitude], {
+                icon: L.divIcon({
+                    className: 'custom-stop-marker',
+                    html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${pinColor}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 30]
+                })
+            }).addTo(mapInstance);
+
+            let popupHtml = `
+                <div style="font-family: 'Geist', sans-serif; padding: 2px; min-width: 150px;">
+                    <div style="font-size: 11px; font-weight: bold; color: #1e293b; margin-bottom: 2px;">${stop.name}</div>
+            `;
+            if (stop.description) {
+                popupHtml += `<div style="font-size: 10px; color: #475569; border-top: 1px solid #e2e8f0; margin-top: 4px; padding-top: 4px; white-space: pre-wrap;">${stop.description}</div>`;
+            }
+            
+            const stopTypes = stop.vehicle_types || [];
+            if (stopTypes.length > 0) {
+                popupHtml += `<div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; border-top: ${stop.description ? '0' : '1px solid #e2e8f0'}; padding-top: ${stop.description ? '0' : '4px'};">`;
+                stopTypes.forEach((type: any) => {
+                    popupHtml += `
+                        <span style="display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px; background-color: rgba(124, 58, 237, 0.1); color: #7c3aed; font-size: 8px; font-weight: bold; border-radius: 4px; text-transform: uppercase;">
+                            <span class="material-symbols-outlined" style="font-size: 10px;">${getIcon(type.name || '')}</span>
+                            ${type.name}
+                        </span>
+                    `;
+                });
+                popupHtml += `</div>`;
+            }
+            popupHtml += `</div>`;
+
+            sm.bindPopup(popupHtml);
+            sm.bindTooltip(stop.name);
+            stopMarkers.push(sm);
+        });
+
+    } catch (e) {
+        console.error('Failed to select route on map', e);
+    }
+}
+
+function deselectRoute() {
+    selectedRouteId.value = null;
+
+    // Clear highlighted markers and overlays
+    stopMarkers.forEach(m => m.remove());
+    stopMarkers = [];
+
+    if (highlightedPolyline) {
+        highlightedPolyline.remove();
+        highlightedPolyline = null;
+    }
+
+    // Close any open popups on the map
+    if (mapInstance) {
+        mapInstance.closePopup();
+    }
+
+    // Reset map view to fit all routes
+    if (mapInstance && systemBounds) {
+        mapInstance.fitBounds(systemBounds, { padding: [50, 50] });
+    } else if (mapInstance) {
+        mapInstance.setView([14.5995, 120.9842], 12);
     }
 }
 
@@ -206,8 +454,14 @@ function goNewRoute() {
                             </tr>
                         </thead>
                         <tbody class="text-sm text-on-surface divide-y divide-outline-variant/50">
-                            <tr v-for="route in recentActivity" :key="route.id" class="hover:bg-surface-container-low transition-colors group">
-                                <td @click="router.push(`/transport/routes/${route.id}/edit`)" class="px-4 py-3 font-medium text-primary group-hover:underline cursor-pointer">{{ route.name }}</td>
+                             <tr 
+                                v-for="route in recentActivity" 
+                                :key="route.id" 
+                                @click="selectRoute(route.id)"
+                                class="hover:bg-surface-container-low transition-colors cursor-pointer group"
+                                :class="{'bg-primary/5 font-semibold border-l-2 border-primary': selectedRouteId === route.id}"
+                            >
+                                <td class="px-4 py-3 font-medium text-primary group-hover:underline">{{ route.name }}</td>
                                 <td class="px-4 py-3">{{ route.transport }}</td>
                                 <td class="px-4 py-3 text-on-surface-variant">{{ route.contributor }}</td>
                                 <td class="px-4 py-3">
@@ -244,7 +498,7 @@ function goNewRoute() {
 
         <!-- Bottom Row: Map Coverage -->
         <section class="col-span-12">
-            <div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden flex flex-col relative h-[480px]">
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-lg overflow-hidden flex flex-col relative h-[600px]">
                 <!-- Map Header Overlay -->
                 <div class="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-10 pointer-events-none">
                     <div class="bg-white/90 dark:bg-gray-800/90 backdrop-blur-sm border border-outline-variant p-4 rounded-lg pointer-events-auto max-w-sm shadow-sm">
@@ -257,11 +511,19 @@ function goNewRoute() {
                     </div>
                     <!-- Map Controls -->
                     <div class="flex flex-col gap-2 pointer-events-auto shadow-sm">
-                        <button @click="mapInstance?.zoomIn()" class="w-10 h-10 bg-white dark:bg-gray-800 border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-on-surface transition-colors">
+                        <button @click="mapInstance?.zoomIn()" class="w-10 h-10 bg-white dark:bg-gray-800 border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-on-surface transition-colors" title="Zoom In">
                             <span class="material-symbols-outlined">add</span>
                         </button>
-                        <button @click="mapInstance?.zoomOut()" class="w-10 h-10 bg-white dark:bg-gray-800 border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-on-surface transition-colors">
+                        <button @click="mapInstance?.zoomOut()" class="w-10 h-10 bg-white dark:bg-gray-800 border border-outline-variant flex items-center justify-center rounded hover:bg-surface-container text-on-surface transition-colors" title="Zoom Out">
                             <span class="material-symbols-outlined">remove</span>
+                        </button>
+                        <button 
+                            v-if="selectedRouteId !== null" 
+                            @click="deselectRoute" 
+                            class="w-10 h-10 bg-white dark:bg-gray-800 border border-outline-variant flex items-center justify-center rounded hover:bg-red-50 text-red-600 dark:hover:bg-red-950/30 dark:text-red-400 transition-colors shadow-sm" 
+                            title="Reset Route Selection"
+                        >
+                            <span class="material-symbols-outlined">close</span>
                         </button>
                     </div>
                 </div>
@@ -281,5 +543,9 @@ function goNewRoute() {
 }
 :deep(.leaflet-top), :deep(.leaflet-bottom) {
     z-index: 2 !important;
+}
+:deep(.custom-stop-marker) {
+    background: transparent;
+    border: none;
 }
 </style>

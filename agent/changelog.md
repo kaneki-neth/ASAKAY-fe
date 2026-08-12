@@ -39,6 +39,11 @@
 | 2026-08-13 | Multiple Vehicles per Route | Route Management | Refactored Route-Vehicle relationship to support multiple vehicles per route (One-to-Many). Replaced the single Select dropdown with a PrimeVue MultiSelect component in RouteForm.vue, updated Routes.vue to render assigned vehicle badge chips in the details dialog, and formatted Navigator.vue map tooltips to display vehicle codes. |
 | 2026-08-13 | Multiple Vehicle Types per Route | Route Management | Refactored Route-VehicleType relationship to support multiple vehicle types per route (Many-to-Many). Created route_vehicle_type pivot table, updated Eloquent models, validation requests, RouteResource, and RouteService. Swapped the single vehicle type Select with a MultiSelect component in RouteForm.vue, updated Routes.vue DataTable and details dialog to display all associated vehicle type badges, and updated Navigator.vue filtering and overlay rendering. |
 | 2026-08-13 | Custom Layout Footer | Layout Styling | Updated AppFooter.vue to display dynamic copyright year, Ironborne Studio, and Sons of Fe studio credits. |
+| 2026-08-13 | Dashboard Map Interaction | Dashboard Module | Enhanced route selection from the Recent Route Activity table to scroll the map container into view, increased map height to 600px, made map route polylines clickable to select the route, implemented detailed route description popups, added invisible thick interactive overlays (16px-20px weight) to maximize click hitboxes, and added a floating "Reset Route Selection" button below the map zoom controls (removing the table button). |
+
+
+
+
 
 
 

@@ -36,6 +36,11 @@
 | 2026-08-13 | Features | High | Multiple Vehicles per Route | Integrated MultiSelect for assigning multiple vehicles to a route in RouteForm.vue. Updated Routes.vue details dialog to render chips of all assigned vehicles, and formatted Navigator.vue map tooltips to display vehicle codes. |
 | 2026-08-13 | Features | High | Multiple Vehicle Types per Route | Refactored Route-VehicleType relationship to many-to-many. Replaced single Select dropdown with a PrimeVue MultiSelect component in RouteForm.vue, updated Routes.vue list/dialog to render multiple vehicle type badges, and updated Navigator.vue route filtering and map overlays. |
 | 2026-08-13 | Interface | Low | Custom Layout Footer | Updated AppFooter.vue to display dynamic copyright year, Ironborne Studio, and Sons of Fe studio credits. |
+| 2026-08-13 | Map Features | High | Dashboard Map Interaction | Enabled map centering/scrolling on selecting recent routes, increased map height to 600px, made map route polylines clickable to select the route, rendered a premium HTML-styled route description popup on click, added invisible thick interactive overlays (16px-20px weight) to maximize click hitboxes, and added a floating "Reset Route Selection" button below the map zoom controls (removing the table button). |
+
+
+
+
 
 
 
