@@ -52,8 +52,8 @@ const vehicleStatuses = [
 const form = ref({
     name: '',
     code: '',
-    vehicle_type_id: null as number | null,
-    vehicle_id: null as number | null,
+    vehicle_type_ids: [] as number[],
+    vehicle_ids: [] as number[],
     color: '#006a69',
     status: 'active',
     polyline: [] as { lat: number, lng: number }[],
@@ -73,15 +73,15 @@ const getIcon = (name: string) => {
 }
 
 async function fetchVehiclesForType() {
-    if (!form.value.vehicle_type_id) {
+    if (!form.value.vehicle_type_ids || form.value.vehicle_type_ids.length === 0) {
         vehiclesList.value = []
-        form.value.vehicle_id = null
+        form.value.vehicle_ids = []
         return
     }
 
     try {
         vehiclesList.value = await listVehicles({
-            vehicle_type_id: form.value.vehicle_type_id,
+            vehicle_type_ids: form.value.vehicle_type_ids,
             status: 'active',
             per_page: 100
         })
@@ -91,18 +91,22 @@ async function fetchVehiclesForType() {
     }
 }
 
-watch(() => form.value.vehicle_type_id, async (_, oldTypeId) => {
-    if (oldTypeId !== undefined && oldTypeId !== null) {
-        form.value.vehicle_id = null
+watch(() => form.value.vehicle_type_ids, async (newTypeIds, oldTypeIds) => {
+    if (oldTypeIds !== undefined && oldTypeIds !== null) {
+        // Keep only vehicles whose vehicle_type_id is in the newTypeIds list
+        form.value.vehicle_ids = form.value.vehicle_ids.filter(id => {
+            const v = vehiclesList.value.find(item => item.id === id)
+            return v && newTypeIds.includes(v.vehicle_type_id)
+        })
     }
     await fetchVehiclesForType()
-})
+}, { deep: true })
 
 function openNewVehicle() {
     vehicleForm.value = {
         name: '',
         code: '',
-        vehicle_type_id: form.value.vehicle_type_id,
+        vehicle_type_id: form.value.vehicle_type_ids.length > 0 ? form.value.vehicle_type_ids[0] : null,
         status: 'active',
         description: ''
     }
@@ -133,7 +137,7 @@ async function handleSaveVehicle() {
         await fetchVehiclesForType()
         
         // Auto-select the newly created vehicle
-        form.value.vehicle_id = newVehicle.id
+        form.value.vehicle_ids.push(newVehicle.id)
         
         // Close modal
         vehicleDialog.value = false
@@ -166,8 +170,8 @@ async function loadData() {
             form.value = {
                 name: data.name,
                 code: data.code,
-                vehicle_type_id: data.vehicle_type_id,
-                vehicle_id: data.vehicle_id,
+                vehicle_type_ids: data.vehicle_type_ids || [],
+                vehicle_ids: data.vehicle_ids || [],
                 color: data.color || '#006a69',
                 status: data.status,
                 polyline: data.polyline || [],
@@ -532,7 +536,7 @@ function addStop(stop: any) {
 async function save() {
     errors.value = {}
     if (!form.value.name?.trim()) errors.value.name = 'Name is required'
-    if (!form.value.vehicle_type_id) errors.value.vehicle_type_id = 'Type is required'
+    if (!form.value.vehicle_type_ids || form.value.vehicle_type_ids.length === 0) errors.value.vehicle_type_ids = 'Types are required'
     if (Object.keys(errors.value).length > 0) return
 
     saving.value = true
@@ -630,22 +634,23 @@ function locateUser() {
                             <InputText v-model="form.code" class="w-full !py-1.5 font-mono text-xs" placeholder="R01" :class="{'p-invalid': errors.code}" />
                         </div>
                         <div class="col-span-8 space-y-1">
-                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Type</label>
-                            <Select v-model="form.vehicle_type_id" :options="vehicleTypes" optionLabel="name" optionValue="id" placeholder="Select Type" class="w-full !py-0 text-xs" />
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Types</label>
+                            <MultiSelect v-model="form.vehicle_type_ids" :options="vehicleTypes" optionLabel="name" optionValue="id" placeholder="Select Types" class="w-full !py-0 text-xs" display="chip" :class="{'p-invalid': errors.vehicle_type_ids}" />
+                            <small v-if="errors.vehicle_type_ids" class="p-error block text-[10px]">{{ errors.vehicle_type_ids }}</small>
                         </div>
                     </div>
 
                     <div class="space-y-1">
-                        <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Vehicle</label>
+                        <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Vehicles</label>
                         <div class="flex items-center gap-2">
-                            <Select v-model="form.vehicle_id" :options="vehiclesList" optionLabel="name" optionValue="id" placeholder="Select Vehicle" class="flex-1 !py-0 text-xs" :disabled="!form.vehicle_type_id" showClear />
+                            <MultiSelect v-model="form.vehicle_ids" :options="vehiclesList" optionLabel="name" optionValue="id" placeholder="Select Vehicles" class="flex-1 !py-0 text-xs" :disabled="form.vehicle_type_ids.length === 0" display="chip" :filter="true" />
                             <Button 
-                                v-if="hasPermission('can_create_vehicles') && !form.vehicle_id"
+                                v-if="hasPermission('can_create_vehicles')"
                                 type="button" 
                                 icon="pi pi-plus" 
                                 label="New" 
                                 outlined 
-                                :disabled="!form.vehicle_type_id" 
+                                :disabled="form.vehicle_type_ids.length === 0" 
                                 @click="openNewVehicle" 
                                 class="!py-1 text-xs shrink-0 h-[32px]" 
                                 title="Create New Vehicle" 

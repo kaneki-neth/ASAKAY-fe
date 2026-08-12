@@ -33,6 +33,9 @@
 | 2026-08-09 | Design | Medium | Optimized Stops Table Badge Layout | Redesigned the "Vehicle Types" column inside the stops datatable to use smaller compact badges, normal word wrap, and a maximum width constraint to prevent stretching. |
 | 2026-08-10 | Features | High | Path Connector Anchor Selection | Implemented custom connector selection in RouteForm.vue. Users can click any existing anchor pin to highlight it, causing subsequent clicks on the map to extend/insert the path directly from that point instead of defaulting to the last pin. |
 | 2026-08-13 | Features | Medium | Stop Notes & Default Stops Overlay | Added a 'Notes & Landmarks' column to the Stops list table and allowed global filtering on notes. Upgraded all Leaflet map stop popups (Stops, Routes, RouteForm, Navigator) to render descriptions and stopping vehicle badges on click. Enabled show stops overlay by default on page load. |
+| 2026-08-13 | Features | High | Multiple Vehicles per Route | Integrated MultiSelect for assigning multiple vehicles to a route in RouteForm.vue. Updated Routes.vue details dialog to render chips of all assigned vehicles, and formatted Navigator.vue map tooltips to display vehicle codes. |
+| 2026-08-13 | Features | High | Multiple Vehicle Types per Route | Refactored Route-VehicleType relationship to many-to-many. Replaced single Select dropdown with a PrimeVue MultiSelect component in RouteForm.vue, updated Routes.vue list/dialog to render multiple vehicle type badges, and updated Navigator.vue route filtering and map overlays. |
+| 2026-08-13 | Interface | Low | Custom Layout Footer | Updated AppFooter.vue to display dynamic copyright year, Ironborne Studio, and Sons of Fe studio credits. |
 
 
 

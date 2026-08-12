@@ -151,8 +151,8 @@ const selectedAvailableRoute = ref<any>(null)
 const filteredAvailableRoutes = computed(() => {
     return allRoutes.value.filter(route => {
         if (selectedTypeIds.value.length === 0) return true
-        const typeId = route.vehicle_type?.id || route.vehicle_type_id
-        return selectedTypeIds.value.includes(typeId)
+        const typeIds = route.vehicle_type_ids || (route.vehicle_types ? route.vehicle_types.map((vt: any) => vt.id) : [])
+        return typeIds.some((id: number) => selectedTypeIds.value.includes(id))
     })
 })
 
@@ -238,8 +238,8 @@ async function updateOverlayRoutes() {
 
     const filteredRoutes = allRoutes.value.filter(route => {
         if (selectedTypeIds.value.length === 0) return true
-        const typeId = route.vehicle_type?.id || route.vehicle_type_id
-        return selectedTypeIds.value.includes(typeId)
+        const typeIds = route.vehicle_type_ids || (route.vehicle_types ? route.vehicle_types.map((vt: any) => vt.id) : [])
+        return typeIds.some((id: number) => selectedTypeIds.value.includes(id))
     })
 
     for (const route of filteredRoutes) {
@@ -257,14 +257,17 @@ async function updateOverlayRoutes() {
                     opacity: 0.6
                 }).addTo(overlayRoutesLayerGroup)
 
+                const vehicleList = routeData.vehicles?.map((v: any) => v.code || v.name).join(', ')
+                const vehicleInfo = vehicleList ? ` • Vehicles: ${vehicleList}` : ''
+
                 polyline.bindTooltip(`
                     <div class="font-geist p-1">
                         <div class="font-bold text-xs text-primary flex items-center gap-1 mb-0.5">
-                            <span class="material-symbols-outlined text-[12px]">${getIcon(routeData.vehicle_type?.name || '')}</span>
-                            ${routeData.vehicle_type?.name || 'Route'}
+                            ${routeData.vehicle_types?.map((vt: any) => `<span class="material-symbols-outlined text-[12px]">${getIcon(vt.name)}</span>`).join(' ') || ''}
+                            ${routeData.vehicle_types?.map((vt: any) => vt.name).join('/') || 'Route'}
                         </div>
                         <div class="font-bold text-sm text-on-surface">${routeData.name}</div>
-                        <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • ${routeData.code || '-'}</div>
+                        <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • Code: ${routeData.code || '-'}${vehicleInfo}</div>
                     </div>
                 `, {
                     sticky: true,
@@ -350,14 +353,17 @@ async function selectAvailableRoute(route: any) {
                 opacity: 0.9
             }).addTo(overlayRoutesLayerGroup)
 
+            const vehicleList = routeData.vehicles?.map((v: any) => v.code || v.name).join(', ')
+            const vehicleInfo = vehicleList ? ` • Vehicles: ${vehicleList}` : ''
+
             polyline.bindTooltip(`
                 <div class="font-geist p-1">
                     <div class="font-bold text-xs text-primary flex items-center gap-1 mb-0.5">
-                        <span class="material-symbols-outlined text-[12px]">${getIcon(routeData.vehicle_type?.name || '')}</span>
-                        ${routeData.vehicle_type?.name || 'Route'}
+                        ${routeData.vehicle_types?.map((vt: any) => `<span class="material-symbols-outlined text-[12px]">${getIcon(vt.name)}</span>`).join(' ') || ''}
+                        ${routeData.vehicle_types?.map((vt: any) => vt.name).join('/') || 'Route'}
                     </div>
                     <div class="font-bold text-sm text-on-surface">${routeData.name}</div>
-                    <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • ${routeData.code || '-'}</div>
+                    <div class="text-[10px] text-on-surface-variant mt-0.5">${routeData.stops?.length || 0} stops • Code: ${routeData.code || '-'}${vehicleInfo}</div>
                 </div>
             `, {
                 sticky: true,
@@ -550,8 +556,8 @@ async function computeClientSideItineraries(orig: {lat: number, lng: number}, de
 
     const activeRoutes = allRoutes.value.filter(route => {
         if (selectedTypeIds.value.length === 0) return true
-        const typeId = route.vehicle_type?.id || route.vehicle_type_id
-        return selectedTypeIds.value.includes(typeId)
+        const typeIds = route.vehicle_type_ids || (route.vehicle_types ? route.vehicle_types.map((vt: any) => vt.id) : [])
+        return typeIds.some((id: number) => selectedTypeIds.value.includes(id))
     })
 
     for (const route of activeRoutes) {
@@ -610,12 +616,12 @@ async function computeClientSideItineraries(orig: {lat: number, lng: number}, de
                             type: 'ride',
                             route_name: routeData.name,
                             route_color: routeData.color || '#006a69',
-                            vehicle_type_name: routeData.vehicle_type?.name,
+                            vehicle_type_name: routeData.vehicle_types?.map((vt: any) => vt.name).join('/') || 'Vehicle',
                             polyline: segmentPolyline,
                             start: closeToOrig.point,
                             end: closeToDest.point,
                             from_stop: fromStop ? fromStop.name : null,
-                            instruction: `Ride ${routeData.vehicle_type?.name || 'Vehicle'} (${routeData.name}) for ${Math.round(rideDist/100)/10} km`
+                            instruction: `Ride ${routeData.vehicle_types?.map((vt: any) => vt.name).join('/') || 'Vehicle'} (${routeData.name}) for ${Math.round(rideDist/100)/10} km`
                         },
                         {
                             type: 'walk',
@@ -626,7 +632,7 @@ async function computeClientSideItineraries(orig: {lat: number, lng: number}, de
                     ]
 
                     list.push({
-                        description: `Take ${routeData.name} (${routeData.vehicle_type?.name || 'vehicle'}).`,
+                        description: `Take ${routeData.name} (${routeData.vehicle_types?.map((vt: any) => vt.name).join('/') || 'vehicle'}).`,
                         duration: totalTimeMin,
                         segments
                     })
@@ -757,7 +763,7 @@ const getIcon = (name: string) => {
 function getSegmentVehicleType(seg: any) {
     if (seg.vehicle_type_name) return seg.vehicle_type_name
     const route = allRoutes.value.find(r => r.name === seg.route_name || r.id === seg.route_id)
-    return route?.vehicle_type?.name || null
+    return route?.vehicle_types?.map((vt: any) => vt.name).join('/') || null
 }
 
 function getItineraryVehicleTypes(iti: any): string[] {
@@ -997,9 +1003,17 @@ function locateUser() {
                                     <div class="w-2 h-6 rounded-full shrink-0" :style="{ backgroundColor: route.color || '#ddd' }"></div>
                                     <div class="min-w-0">
                                         <p class="text-xs font-bold text-on-surface truncate leading-none">{{ route.name }}</p>
-                                        <div class="flex items-center gap-1 mt-1">
-                                            <span class="material-symbols-outlined text-[10px] text-on-surface-variant">{{ getIcon(route.vehicle_type?.name || '') }}</span>
-                                            <span class="text-[9px] text-on-surface-variant font-medium uppercase">{{ route.vehicle_type?.name || 'Route' }}</span>
+                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                            <span v-if="!route.vehicle_types || route.vehicle_types.length === 0" class="text-[9px] text-on-surface-variant italic">-</span>
+                                            <span 
+                                                v-else 
+                                                v-for="type in route.vehicle_types" 
+                                                :key="type.id"
+                                                class="inline-flex items-center gap-0.5 text-on-surface-variant text-[9px] font-medium uppercase shrink-0"
+                                            >
+                                                <span class="material-symbols-outlined text-[10px]">{{ getIcon(type.name) }}</span>
+                                                {{ type.name }}
+                                            </span>
                                         </div>
                                     </div>
                                 </div>

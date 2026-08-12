@@ -212,11 +212,19 @@ const getIcon = (name: string) => {
                     </template>
                 </Column>
 
-                <Column field="vehicle_type.name" header="Type" sortable>
+                <Column header="Types">
                     <template #body="{ data }">
-                        <div class="flex items-center gap-2 text-on-surface-variant">
-                            <span class="material-symbols-outlined text-[18px]">{{ getIcon(data.vehicle_type?.name) }}</span>
-                            <span class="text-sm">{{ data.vehicle_type?.name || '-' }}</span>
+                        <div class="flex flex-wrap gap-1">
+                            <span v-if="!data.vehicle_types || data.vehicle_types.length === 0" class="text-xs text-on-surface-variant italic">-</span>
+                            <span 
+                                v-else 
+                                v-for="type in data.vehicle_types" 
+                                :key="type.id"
+                                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[8px] font-bold uppercase tracking-wide border border-primary/10 shrink-0"
+                            >
+                                <span class="material-symbols-outlined text-[10px]">{{ getIcon(type.name) }}</span>
+                                {{ type.name }}
+                            </span>
                         </div>
                     </template>
                 </Column>
@@ -269,15 +277,34 @@ const getIcon = (name: string) => {
                             <span class="font-mono text-xs bg-surface-container px-2 py-1 rounded border border-outline-variant/50 inline-block">{{ selectedRecord.code || '-' }}</span>
                         </div>
                         <div class="space-y-1">
-                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Type</label>
-                            <div class="flex items-center gap-1.5 text-on-surface-variant">
-                                <span class="material-symbols-outlined text-[18px]">{{ getIcon(selectedRecord.vehicle_type?.name) }}</span>
-                                <span class="text-xs font-bold">{{ selectedRecord.vehicle_type?.name || '-' }}</span>
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Types</label>
+                            <div class="flex flex-wrap gap-1 mt-1">
+                                <span v-if="!selectedRecord.vehicle_types || selectedRecord.vehicle_types.length === 0" class="text-xs text-on-surface-variant italic">-</span>
+                                <span 
+                                    v-else 
+                                    v-for="type in selectedRecord.vehicle_types" 
+                                    :key="type.id"
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[9px] font-bold uppercase tracking-wide border border-primary/20 shrink-0"
+                                >
+                                    <span class="material-symbols-outlined text-[10px]">{{ getIcon(type.name) }}</span>
+                                    {{ type.name }}
+                                </span>
                             </div>
                         </div>
                         <div class="space-y-1">
-                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Vehicle</label>
-                            <span class="text-xs font-bold block mt-1 text-on-surface-variant">{{ selectedRecord.vehicle?.name || '-' }}</span>
+                            <label class="text-xs font-bold text-on-surface-variant uppercase tracking-wider block">Vehicles</label>
+                            <div class="flex flex-wrap gap-1 mt-1">
+                                <span v-if="!selectedRecord.vehicles || selectedRecord.vehicles.length === 0" class="text-xs text-on-surface-variant italic">-</span>
+                                <span 
+                                    v-else 
+                                    v-for="v in selectedRecord.vehicles" 
+                                    :key="v.id"
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface text-[9px] font-bold border border-outline-variant shrink-0"
+                                    :title="v.name"
+                                >
+                                    {{ v.code || v.name }}
+                                </span>
+                            </div>
                         </div>
                     </div>
                     
