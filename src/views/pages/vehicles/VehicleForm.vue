@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createVehicle, getVehicle, updateVehicle, getVehicleTypeOptions } from '@/service/vehicles/vehicles'
+import { createVehicle, getVehicle, updateVehicle, getVehicleTypeOptions } from '@/service/vehicles'
 import { useToast } from 'primevue/usetoast'
 import { usePermissions } from '@/composables/usePermissions'
 

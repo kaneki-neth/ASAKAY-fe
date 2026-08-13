@@ -9,6 +9,9 @@ import dashboardRoutes from './routes/dashboard/dashboard.routes'
 import userRoutes from './routes/users/users.routes'
 import roleRoutes from './routes/roles/roles.routes'
 import vehicleRoutes from './routes/vehicles/vehicles.routes'
+import routesRoutes from './routes/routes/routes.routes'
+import stopsRoutes from './routes/stops/stops.routes'
+import navigatorRoutes from './routes/navigator/navigator.routes'
 
 const router = createRouter({
         history: createWebHistory(),
@@ -18,7 +21,15 @@ const router = createRouter({
                         path: '/',
                         component: AppLayout,
                         redirect: '/dashboard',
-                        children: [...dashboardRoutes, ...userRoutes, ...roleRoutes, ...vehicleRoutes],
+                        children: [
+                                ...dashboardRoutes,
+                                ...userRoutes,
+                                ...roleRoutes,
+                                ...vehicleRoutes,
+                                ...routesRoutes,
+                                ...stopsRoutes,
+                                ...navigatorRoutes
+                        ],
                 },
         ],
 })

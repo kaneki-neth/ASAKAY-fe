@@ -3,7 +3,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { FilterMatchMode } from '@primevue/core/api'
 import { useToast } from 'primevue/usetoast'
-import { listVehicleTypes, createVehicleType, updateVehicleType, deleteVehicleType } from '@/service/vehicles/vehicles'
+import { listVehicleTypes, createVehicleType, updateVehicleType, deleteVehicleType } from '@/service/vehicles'
 import { usePermissions } from '@/composables/usePermissions'
 import { useAppConfirm } from '@/composables/useAppConfirm'
 

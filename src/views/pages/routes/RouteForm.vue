@@ -2,9 +2,9 @@
 import { ref, onMounted, computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useToast } from 'primevue/usetoast'
-import { createRoute, getRoute, updateRoute } from '@/service/vehicles/routes'
-import { getVehicleTypeOptions, listVehicles, createVehicle } from '@/service/vehicles/vehicles'
-import { listStops } from '@/service/vehicles/stops'
+import { createRoute, getRoute, updateRoute } from '@/service/routes'
+import { getVehicleTypeOptions, listVehicles, createVehicle } from '@/service/vehicles'
+import { listStops } from '@/service/stops'
 import { usePermissions } from '@/composables/usePermissions'
 import { useLayout } from '@/layout/composables/layout'
 import * as Leaflet from 'leaflet'
@@ -106,7 +106,7 @@ function openNewVehicle() {
     vehicleForm.value = {
         name: '',
         code: '',
-        vehicle_type_id: form.value.vehicle_type_ids.length > 0 ? form.value.vehicle_type_ids[0] : null,
+        vehicle_type_id: form.value.vehicle_type_ids.length > 0 ? (form.value.vehicle_type_ids[0] ?? null) : null,
         status: 'active',
         description: ''
     }

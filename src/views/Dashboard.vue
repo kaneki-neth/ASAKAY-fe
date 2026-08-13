@@ -2,7 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { getDashboardSummary, getRecentRouteActivity } from '@/service/admin/dashboard';
-import { listRoutes, getRoute } from '@/service/vehicles/routes';
+import { listRoutes, getRoute } from '@/service/routes';
 import * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 

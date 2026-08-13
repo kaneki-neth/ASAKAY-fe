@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getVehicle } from '@/service/vehicles/vehicles'
+import { getVehicle } from '@/service/vehicles'
 import { usePermissions } from '@/composables/usePermissions'
 
 const route = useRoute()

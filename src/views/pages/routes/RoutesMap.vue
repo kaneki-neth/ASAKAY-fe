@@ -2,9 +2,9 @@
 import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLayout } from '@/layout/composables/layout'
-import { getVehicleTypeOptions } from '@/service/vehicles/vehicles'
-import { listRoutes } from '@/service/vehicles/routes'
-import { listStops } from '@/service/vehicles/stops'
+import { getVehicleTypeOptions } from '@/service/vehicles'
+import { listRoutes } from '@/service/routes'
+import { listStops } from '@/service/stops'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 

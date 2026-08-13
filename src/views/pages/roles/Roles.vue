@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { onBeforeMount, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useConfirm } from 'primevue/useconfirm'
-import { useToast } from 'primevue/usetoast'
 import { listRoles, deleteRole } from '@/service/roles'
 import { FilterMatchMode, FilterOperator } from '@primevue/core/api'
 import { usePermissions } from '@/composables/usePermissions'
@@ -14,7 +12,6 @@ const roles = ref<any[]>([])
 const filters = ref<any>(null)
 const loading = ref<boolean>(true)
 const router = useRouter()
-const toast = useToast()
 
 function initFilters() {
   filters.value = {

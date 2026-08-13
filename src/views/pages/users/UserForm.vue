@@ -10,7 +10,7 @@ import { usePermissions } from '@/composables/usePermissions'
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
-const { hasPermission, fetchProfile } = usePermissions()
+const { fetchProfile } = usePermissions()
 
 const id = computed(() => route.params.id as string | undefined)
 const isCreate = computed(() => !id.value)
