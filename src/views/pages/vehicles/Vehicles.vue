@@ -96,6 +96,10 @@ function openNew() {
     dialog.value = true;
 }
 
+function openMapExplorer() {
+    router.push('/transport/routes/map');
+}
+
 function openEdit(row: any) {
     isEditing.value = true;
     form.value = {
@@ -183,6 +187,9 @@ function confirmDeleteRow(row: any) {
                 @clear="clearFilter"
                 @refresh="fetchVehicleList"
             >
+                <template #actions>
+                    <Button type="button" icon="pi pi-map" label="Map Explorer" outlined @click="openMapExplorer" />
+                </template>
                 <template #empty> No vehicles found. </template>
                 
                 <Column field="name" header="Name" sortable>

@@ -40,12 +40,8 @@
 | 2026-08-13 | Multiple Vehicle Types per Route | Route Management | Refactored Route-VehicleType relationship to support multiple vehicle types per route (Many-to-Many). Created route_vehicle_type pivot table, updated Eloquent models, validation requests, RouteResource, and RouteService. Swapped the single vehicle type Select with a MultiSelect component in RouteForm.vue, updated Routes.vue DataTable and details dialog to display all associated vehicle type badges, and updated Navigator.vue filtering and overlay rendering. |
 | 2026-08-13 | Custom Layout Footer | Layout Styling | Updated AppFooter.vue to display dynamic copyright year, Ironborne Studio, and Sons of Fe studio credits. |
 | 2026-08-13 | Dashboard Map Interaction | Dashboard Module | Enhanced route selection from the Recent Route Activity table to scroll the map container into view, increased map height to 600px, made map route polylines clickable to select the route, implemented detailed route description popups, added invisible thick interactive overlays (16px-20px weight) to maximize click hitboxes, and added a floating "Reset Route Selection" button below the map zoom controls (removing the table button). |
-
-
-
-
-
-
+| 2026-08-14 | Enhanced Stop Pin Styling & Sizing | Map Features | Upgraded the Stop map pins/markers across all views (Stops, Navigator, RouteForm, Routes, Dashboard) to use a unified teardrop pin with a white circular core (scaled to 38px for main/sequence stops, and 26px for all stops overlay). Physical stops show a bus front icon inside, while sequence stops display their sequence number inside. |
+| 2026-08-14 | Full-Page Map Explorer | Map Explorer | Added a new full-page map explorer component RoutesMap.vue under /transport/routes/map. Features collapsible floating filters for vehicle types, overlays stops and routes, lists connected/nearby routes upon selecting a stop, and centers map on user's current location on load. Added a navigation entry button inside the Routes, Vehicles, Vehicle Types, and Stops tables. Enabled filtering the Stops table list by Vehicle Types. Fixed Map Explorer filtering reactivity and added implicit vehicle type resolution for stops. Synced route click/select popup HTML card contents with the dashboard, removed hover tooltips from map routes, and forced map redrawing when selecting the same route to ensure popups always reopen. |
 
 
 

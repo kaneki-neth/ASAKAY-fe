@@ -57,6 +57,10 @@ function openNew() {
     router.push('/transport/routes/new')
 }
 
+function openMapExplorer() {
+    router.push('/transport/routes/map')
+}
+
 function editRecord(data: any) {
     router.push(`/transport/routes/${data.id}/edit`)
 }
@@ -119,9 +123,9 @@ function initViewMap() {
         const sm = L.marker([stop.latitude, stop.longitude], {
             icon: L.divIcon({
                 className: 'custom-stop-marker',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${pinColor}" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><text x="12" y="10" fill="white" font-size="7.5px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 30]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="38px" height="38px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${pinColor}"/><circle cx="12" cy="9" r="6" fill="white"/><text x="12" y="9.5" fill="${pinColor}" font-size="8px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                iconSize: [38, 38],
+                iconAnchor: [19, 38]
             })
         }).addTo(viewMapInstance)
         let popupHtml = `
@@ -195,6 +199,9 @@ const getIcon = (name: string) => {
                 @clear="filters.global.value = null"
                 @refresh="loadData"
             >
+                <template #actions>
+                    <Button type="button" icon="pi pi-map" label="Map Explorer" outlined @click="openMapExplorer" />
+                </template>
                 <template #empty> No routes found. </template>
                 
                 <Column field="code" header="Route ID" sortable>

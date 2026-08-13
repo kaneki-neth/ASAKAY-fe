@@ -42,6 +42,12 @@ export default [
                 meta: { requiresAuth: true, permission: 'route.view' },
         },
         {
+                path: '/transport/routes/map',
+                name: 'routes-map',
+                component: () => import('@/views/pages/vehicles/RoutesMap.vue'),
+                meta: { requiresAuth: true, permission: 'route.view' },
+        },
+        {
                 path: '/transport/routes/new',
                 name: 'route-new',
                 component: () => import('@/views/pages/vehicles/RouteForm.vue'),

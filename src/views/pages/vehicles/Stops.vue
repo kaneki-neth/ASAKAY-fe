@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, nextTick, watch, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { FilterMatchMode } from '@primevue/core/api'
 import { useToast } from 'primevue/usetoast'
 import { listStops, createStop, updateStop, deleteStop } from '@/service/vehicles/stops'
@@ -11,7 +12,6 @@ import * as Leaflet from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import AutoComplete from 'primevue/autocomplete'
 import MultiSelect from 'primevue/multiselect'
-import { watch } from 'vue'
 
 const L = (Leaflet as any).default || Leaflet
 
@@ -22,8 +22,13 @@ let viewMapInstance: any = null
 const toast = useToast()
 const { hasPermission, fetchProfile } = usePermissions()
 const { confirmDelete } = useAppConfirm()
+const router = useRouter()
 
 const stops = ref<any[]>([])
+
+function openMapExplorer() {
+    router.push('/transport/routes/map')
+}
 const loading = ref(false)
 const dialog = ref(false)
 const dialogLoading = ref(false)
@@ -164,6 +169,23 @@ function getVehicleTypesForStop(stop: any) {
     return Array.from(types.values())
 }
 
+const selectedVehicleTypeIds = ref<number[]>([])
+
+const filteredStops = computed(() => {
+    if (selectedVehicleTypeIds.value.length === 0) {
+        return stops.value
+    }
+    return stops.value.filter(stop => {
+        const stopTypeIds = getVehicleTypesForStop(stop).map((vt: any) => vt.id)
+        return selectedVehicleTypeIds.value.some(id => stopTypeIds.includes(id))
+    })
+})
+
+function clearAllFilters() {
+    filters.value.global.value = null
+    selectedVehicleTypeIds.value = []
+}
+
 async function loadData() {
     loading.value = true
     try {
@@ -196,9 +218,9 @@ function placeMarker(lat: number, lng: number) {
             draggable: !isCreate.value,
             icon: L.divIcon({
                 className: 'custom-stop-marker',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e3a8a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-                iconSize: [30, 30],
-                iconAnchor: [15, 30]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="38px" height="38px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#1e3a8a"/><circle cx="12" cy="9" r="5.5" fill="white"/><path d="M18 11V6c0-2.21-1.79-4-4-4h-4C7.79 2 6 3.79 6 6v5c-1.1 0-2 .9-2 2v7c0 1.1.9 2 2 2v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h6v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2zM9 5h6v2H9V5zm7 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8-6H8V8h8v2z" fill="#1e3a8a" transform="translate(7, 4) scale(0.42)"/></svg>`,
+                iconSize: [38, 38],
+                iconAnchor: [19, 38]
             })
         }).addTo(mapInstance)
 
@@ -383,9 +405,9 @@ function updateAllStopsMarkers() {
         const sm = L.marker([parseFloat(stop.latitude), parseFloat(stop.longitude)], {
             icon: L.divIcon({
                 className: 'custom-all-stop',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#64748b" width="22px" height="22px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-                iconSize: [22, 22],
-                iconAnchor: [11, 22]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="26px" height="26px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#64748b"/><circle cx="12" cy="9" r="5.5" fill="white"/><path d="M18 11V6c0-2.21-1.79-4-4-4h-4C7.79 2 6 3.79 6 6v5c-1.1 0-2 .9-2 2v7c0 1.1.9 2 2 2v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h6v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2zM9 5h6v2H9V5zm7 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8-6H8V8h8v2z" fill="#64748b" transform="translate(7, 4) scale(0.42)"/></svg>`,
+                iconSize: [26, 26],
+                iconAnchor: [13, 26]
             })
         }).addTo(mapInstance)
 
@@ -493,9 +515,9 @@ function initViewMap() {
     const marker = L.marker(center, {
         icon: L.divIcon({
             className: 'custom-stop-marker',
-            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#ba1a1a" width="30px" height="30px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>`,
-            iconSize: [30, 30],
-            iconAnchor: [15, 30]
+            html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="38px" height="38px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#ba1a1a"/><circle cx="12" cy="9" r="5.5" fill="white"/><path d="M18 11V6c0-2.21-1.79-4-4-4h-4C7.79 2 6 3.79 6 6v5c-1.1 0-2 .9-2 2v7c0 1.1.9 2 2 2v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h6v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2zM9 5h6v2H9V5zm7 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8-6H8V8h8v2z" fill="#ba1a1a" transform="translate(7, 4) scale(0.42)"/></svg>`,
+            iconSize: [38, 38],
+            iconAnchor: [19, 38]
         })
     }).addTo(viewMapInstance)
 
@@ -551,13 +573,27 @@ function cleanupViewMap() {
         <!-- Table Container -->
         <div class="bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden shadow-sm">
             <AppDataTable 
-                :value="stops" 
+                :value="filteredStops" 
                 :loading="loading" 
                 v-model:filters="filters" 
                 :globalFilterFields="['name', 'address', 'description']"
-                @clear="filters.global.value = null"
+                @clear="clearAllFilters"
                 @refresh="loadData"
             >
+                <template #actions>
+                    <div class="flex gap-2 items-center">
+                        <Button type="button" icon="pi pi-map" label="Map Explorer" outlined @click="openMapExplorer" />
+                        <MultiSelect 
+                            v-model="selectedVehicleTypeIds" 
+                            :options="vehicleTypes" 
+                            optionLabel="name" 
+                            optionValue="id" 
+                            placeholder="Filter by Vehicle Types" 
+                            :maxSelectedLabels="2"
+                            class="w-56"
+                        />
+                    </div>
+                </template>
                 <template #empty> No stops found. </template>
                 
                 <Column field="name" header="Stop Name" sortable>

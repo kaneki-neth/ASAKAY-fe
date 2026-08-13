@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { FilterMatchMode } from '@primevue/core/api'
 import { useToast } from 'primevue/usetoast'
 import { listVehicleTypes, createVehicleType, updateVehicleType, deleteVehicleType } from '@/service/vehicles/vehicles'
@@ -9,8 +10,13 @@ import { useAppConfirm } from '@/composables/useAppConfirm'
 const toast = useToast()
 const { hasPermission, fetchProfile } = usePermissions()
 const { confirmDelete } = useAppConfirm()
+const router = useRouter()
 
 const vehicleTypes = ref<any[]>([])
+
+function openMapExplorer() {
+    router.push('/transport/routes/map')
+}
 const loading = ref(false)
 const dialog = ref(false)
 const dialogLoading = ref(false)
@@ -160,6 +166,9 @@ const getIcon = (name?: string) => {
                 @clear="filters.global.value = null"
                 @refresh="loadData"
             >
+                <template #actions>
+                    <Button type="button" icon="pi pi-map" label="Map Explorer" outlined @click="openMapExplorer" />
+                </template>
                 <template #empty> No vehicle types found. </template>
                 
                 <Column field="name" header="Type Name" sortable>
