@@ -984,7 +984,7 @@ function locateUser() {
                                     <p class="text-[9px] text-on-surface-variant uppercase font-bold mt-1">Est. Time</p>
                                 </div>
                             </div>
-                            <h4 class="font-bold text-sm text-on-surface mb-1">Direct Connection</h4>
+                            <h4 class="font-bold text-sm text-on-surface mb-1">{{ iti.type === 'otp' ? 'Multimodal Connection' : 'Direct Connection' }}</h4>
                             <p class="text-xs text-on-surface-variant leading-relaxed">{{ iti.description }}</p>
                             
                             <div v-if="selectedItinerary === iti" class="mt-4 space-y-4 pt-4 border-t border-outline-variant/30">

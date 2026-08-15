@@ -56,6 +56,8 @@ const form = ref({
     vehicle_ids: [] as number[],
     color: '#006a69',
     status: 'active',
+    continuous_pickup: 1,
+    continuous_drop_off: 1,
     polyline: [] as { lat: number, lng: number }[],
     stops: [] as any[]
 })
@@ -174,6 +176,8 @@ async function loadData() {
                 vehicle_ids: data.vehicle_ids || [],
                 color: data.color || '#006a69',
                 status: data.status,
+                continuous_pickup: data.continuous_pickup !== undefined ? data.continuous_pickup : 1,
+                continuous_drop_off: data.continuous_drop_off !== undefined ? data.continuous_drop_off : 1,
                 polyline: data.polyline || [],
                 stops: data.stops || []
             }
@@ -674,6 +678,39 @@ function locateUser() {
                         <div class="space-y-1">
                             <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Status</label>
                             <Select v-model="form.status" :options="[{label:'Active', value:'active'},{label:'Inactive', value:'inactive'}]" optionLabel="label" optionValue="value" class="!py-0 text-xs" />
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Continuous Pickup</label>
+                            <Select 
+                                v-model="form.continuous_pickup" 
+                                :options="[
+                                    {label: 'Not Allowed', value: 1},
+                                    {label: 'Allowed Anywhere', value: 0},
+                                    {label: 'Phone Agency', value: 2},
+                                    {label: 'Coordinate with Driver', value: 3}
+                                ]" 
+                                optionLabel="label" 
+                                optionValue="value" 
+                                class="w-full text-xs" 
+                            />
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">Continuous Drop-off</label>
+                            <Select 
+                                v-model="form.continuous_drop_off" 
+                                :options="[
+                                    {label: 'Not Allowed', value: 1},
+                                    {label: 'Allowed Anywhere', value: 0},
+                                    {label: 'Phone Agency', value: 2},
+                                    {label: 'Coordinate with Driver', value: 3}
+                                ]" 
+                                optionLabel="label" 
+                                optionValue="value" 
+                                class="w-full text-xs" 
+                            />
                         </div>
                     </div>
                 </div>

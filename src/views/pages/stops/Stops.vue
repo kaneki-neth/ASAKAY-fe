@@ -43,16 +43,21 @@ const filters = ref({
 const initialForm = {
     id: null,
     name: '',
+    type: 'point',
     latitude: null as number | null,
     longitude: null as number | null,
     place_name: '',
     description: '',
+    polygon: [] as { lat: number, lng: number }[],
     vehicle_type_ids: [] as number[]
 }
 
 const form = ref({ ...initialForm })
 const errors = ref<Record<string, string>>({})
 const isCreate = ref(true)
+
+let polygonInstance: any = null
+let vertexGroupInstance: any = null
 
 
 const stopSearchQuery = ref<any>(null)
@@ -247,6 +252,64 @@ function removeMarker() {
     form.value.place_name = ''
 }
 
+function drawPolygonElements() {
+    if (!mapInstance) return
+
+    if (polygonInstance) {
+        mapInstance.removeLayer(polygonInstance)
+        polygonInstance = null
+    }
+    if (vertexGroupInstance) {
+        mapInstance.removeLayer(vertexGroupInstance)
+        vertexGroupInstance = null
+    }
+
+    if (form.value.type !== 'zone') return
+
+    if (form.value.polygon && form.value.polygon.length > 0) {
+        const path = form.value.polygon.map((p: any) => [p.lat, p.lng])
+        polygonInstance = L.polygon(path, {
+            color: '#10B981',
+            fillColor: '#10B981',
+            fillOpacity: 0.3,
+            weight: 3
+        }).addTo(mapInstance)
+
+        vertexGroupInstance = L.layerGroup().addTo(mapInstance)
+        form.value.polygon.forEach((pt: any, idx: number) => {
+            const vertex = L.circleMarker([pt.lat, pt.lng], {
+                radius: 6,
+                color: '#3B82F6',
+                fillColor: '#FFFFFF',
+                fillOpacity: 1,
+                weight: 2
+            }).addTo(vertexGroupInstance)
+
+            vertex.bindTooltip(`Vertex ${idx + 1}<br/>Click to remove`, { direction: 'top', offset: [0, -5] })
+            
+            vertex.on('click', (e: any) => {
+                L.DomEvent.stopPropagation(e)
+                form.value.polygon.splice(idx, 1)
+                
+                const firstPoint = form.value.polygon[0]
+                if (firstPoint) {
+                    form.value.latitude = firstPoint.lat
+                    form.value.longitude = firstPoint.lng
+                } else {
+                    form.value.latitude = null
+                    form.value.longitude = null
+                }
+                
+                drawPolygonElements()
+            })
+        })
+    }
+}
+
+watch(() => form.value.type, () => {
+    updateMarker()
+})
+
 function initMap() {
     if (mapInstance) return
 
@@ -264,15 +327,27 @@ function initMap() {
     }).addTo(mapInstance)
 
     if (form.value.latitude !== null && form.value.longitude !== null) {
-        placeMarker(form.value.latitude, form.value.longitude)
+        if (form.value.type === 'zone') {
+            drawPolygonElements()
+        } else {
+            placeMarker(form.value.latitude, form.value.longitude)
+        }
     }
 
     if (isCreate.value && form.value.latitude === null && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
             (position) => {
                 const { latitude, longitude } = position.coords
-                placeMarker(latitude, longitude)
-                updatePlaceInfo(latitude, longitude)
+                if (form.value.type === 'zone') {
+                    if (!form.value.polygon) form.value.polygon = []
+                    form.value.polygon.push({ lat: latitude, lng: longitude })
+                    form.value.latitude = latitude
+                    form.value.longitude = longitude
+                    drawPolygonElements()
+                } else {
+                    placeMarker(latitude, longitude)
+                    updatePlaceInfo(latitude, longitude)
+                }
                 mapInstance?.setView([latitude, longitude], 15)
             }
         )
@@ -280,8 +355,18 @@ function initMap() {
 
     mapInstance.on('click', async (event: any) => {
         const position = event.latlng
-        placeMarker(position.lat, position.lng)
-        await updatePlaceInfo(position.lat, position.lng)
+        if (form.value.type === 'zone') {
+            if (!form.value.polygon) form.value.polygon = []
+            form.value.polygon.push({ lat: position.lat, lng: position.lng })
+            if (form.value.polygon.length === 1) {
+                form.value.latitude = position.lat
+                form.value.longitude = position.lng
+            }
+            drawPolygonElements()
+        } else {
+            placeMarker(position.lat, position.lng)
+            await updatePlaceInfo(position.lat, position.lng)
+        }
     })
 
     updateAllStopsMarkers()
@@ -331,18 +416,37 @@ function locateUser() {
 }
 
 function updateMarker() {
-    if (form.value.latitude !== null && form.value.longitude !== null) {
-        const latlng = L.latLng(form.value.latitude, form.value.longitude)
-        if (!markerInstance) {
-            placeMarker(form.value.latitude, form.value.longitude)
-        } else {
-            markerInstance.setLatLng(latlng)
-        }
-        mapInstance?.setView(latlng, 15)
-    } else {
+    if (form.value.type === 'zone') {
         if (markerInstance) {
             mapInstance.removeLayer(markerInstance)
             markerInstance = null
+        }
+        drawPolygonElements()
+        if (form.value.latitude !== null && form.value.longitude !== null) {
+            mapInstance?.setView([form.value.latitude, form.value.longitude], 15)
+        }
+    } else {
+        if (polygonInstance) {
+            mapInstance.removeLayer(polygonInstance)
+            polygonInstance = null
+        }
+        if (vertexGroupInstance) {
+            mapInstance.removeLayer(vertexGroupInstance)
+            vertexGroupInstance = null
+        }
+        if (form.value.latitude !== null && form.value.longitude !== null) {
+            const latlng = L.latLng(form.value.latitude, form.value.longitude)
+            if (!markerInstance) {
+                placeMarker(form.value.latitude, form.value.longitude)
+            } else {
+                markerInstance.setLatLng(latlng)
+            }
+            mapInstance?.setView(latlng, 15)
+        } else {
+            if (markerInstance) {
+                mapInstance.removeLayer(markerInstance)
+                markerInstance = null
+            }
         }
     }
 }
@@ -367,10 +471,12 @@ function editRecord(data: any) {
     form.value = {
         id: data.id,
         name: data.name,
+        type: data.type || 'point',
         latitude: parseFloat(data.latitude),
         longitude: parseFloat(data.longitude),
         place_name: data.address || `Pin at ${parseFloat(data.latitude).toFixed(4)}, ${parseFloat(data.longitude).toFixed(4)}`,
         description: data.description || '',
+        polygon: data.polygon || [],
         vehicle_type_ids: data.vehicle_type_ids || []
     }
     errors.value = {}
@@ -389,6 +495,8 @@ function cleanupMap() {
         mapInstance.remove()
         mapInstance = null
         markerInstance = null
+        polygonInstance = null
+        vertexGroupInstance = null
         allStopsMarkers = []
     }
 }
@@ -447,8 +555,15 @@ watch(showAllStops, () => {
 function validate() {
     errors.value = {}
     if (!form.value.name?.trim()) errors.value.name = 'Name is required'
-    if (form.value.latitude === null || form.value.longitude === null) {
-        errors.value.location = 'Please select a location on the map'
+    
+    if (form.value.type === 'zone') {
+        if (!form.value.polygon || form.value.polygon.length < 3) {
+            errors.value.location = 'Please draw a valid zone polygon on the map with at least 3 vertices'
+        }
+    } else {
+        if (form.value.latitude === null || form.value.longitude === null) {
+            errors.value.location = 'Please select a location on the map'
+        }
     }
     return Object.keys(errors.value).length === 0
 }
@@ -511,6 +626,16 @@ function initViewMap() {
         maxZoom: 19,
         attribution: '© OpenStreetMap contributors'
     }).addTo(viewMapInstance)
+
+    if (selectedRecord.value.type === 'zone' && selectedRecord.value.polygon && selectedRecord.value.polygon.length > 0) {
+        const path = selectedRecord.value.polygon.map((p: any) => [p.lat, p.lng])
+        L.polygon(path, {
+            color: '#ba1a1a',
+            fillColor: '#ba1a1a',
+            fillOpacity: 0.25,
+            weight: 3
+        }).addTo(viewMapInstance)
+    }
 
     const marker = L.marker(center, {
         icon: L.divIcon({
@@ -662,6 +787,11 @@ function cleanupViewMap() {
                         <InputText v-model="form.name" :class="{'p-invalid': errors.name}" placeholder="e.g. Market Plaza" />
                         <small v-if="errors.name" class="p-error">{{ errors.name }}</small>
                     </div>
+
+                    <div class="space-y-1">
+                        <label class="text-sm font-medium">Stop Type</label>
+                        <Select v-model="form.type" :options="[{label:'Standard Point Stop', value:'point'},{label:'Flexible Zone Area', value:'zone'}]" optionLabel="label" optionValue="value" class="w-full text-xs" />
+                    </div>
                     
                     <div class="space-y-1">
                         <label class="text-sm font-medium">Address Reference</label>
@@ -712,15 +842,27 @@ function cleanupViewMap() {
                     <div class="flex justify-between items-center">
                         <label class="text-sm font-medium">Precise Location</label>
                         <div class="flex items-center gap-2">
-                            <span v-if="!isCreate" class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
+                            <span v-if="!isCreate && form.type === 'point'" class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Draggable Marker</span>
+                            <span v-if="form.type === 'zone'" class="text-[10px] text-primary bg-primary/10 px-2 py-0.5 rounded">Click map to add boundary points</span>
+                            
                             <button 
-                                v-if="form.latitude !== null && form.longitude !== null"
+                                v-if="form.type === 'point' && form.latitude !== null && form.longitude !== null"
                                 type="button" 
                                 @click="removeMarker" 
                                 class="text-[10px] text-red-500 hover:bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded transition-colors flex items-center gap-1 font-medium cursor-pointer"
                             >
                                 <span class="material-symbols-outlined text-[12px]">delete_sweep</span>
                                 Remove Marker
+                            </button>
+                            
+                            <button 
+                                v-if="form.type === 'zone' && form.polygon && form.polygon.length > 0"
+                                type="button" 
+                                @click="form.polygon = []; form.latitude = null; form.longitude = null; drawPolygonElements();" 
+                                class="text-[10px] text-red-500 hover:bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded transition-colors flex items-center gap-1 font-medium cursor-pointer"
+                            >
+                                <span class="material-symbols-outlined text-[12px]">delete_sweep</span>
+                                Reset Zone Boundary
                             </button>
                         </div>
                     </div>

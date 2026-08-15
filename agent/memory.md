@@ -42,6 +42,8 @@
 | 2026-08-14 | Refactoring | High | Reorganized Folder Directories | Moved non-vehicle pages (Navigator, Routes, RoutesMap, Stops) and services (routes, stops) out of `vehicles/` folder into their own dedicated domains (`navigator/`, `routes/`, `stops/`). Cleaned up unused typescript imports, declarations, and type errors to ensure successful building. |
 | 2026-08-16 | Map Features | High | Increased Stop Pin Sizes | Scaled sequence stop markers from 38px to 48px, and overlay physical stop markers from 26px to 36px across all maps (Dashboard, Navigator, RouteForm, Routes, RoutesMap, Stops). |
 | 2026-08-16 | Map Features | High | Arm-before-Set Map Location | Configured Navigator map click registration to require focusing/clicking Origin or Destination input field first. Added animated active indicator badges and colored highlight borders. Supported unselecting/disarming the active field via clicking the clear button (x) or clicking outside the inputs/map. |
+| 2026-08-16 | Map Features | High | GTFS-Flex Modelling UI | Added support in RouteForm.vue for toggling continuous pickup and continuous drop-off options (Not Allowed, Allowed Anywhere, Phone Agency, Coordinate with Driver). Added support in Stops.vue to toggle Stop Type between Point and Zone, enabling drawing/deleting polygon vertices on Leaflet maps and saving boundaries as polygon coordinates arrays. |
+| 2026-08-16 | Navigation Features | High | Multimodal Connection Details | Updated Navigator.vue sidebar layout to dynamically display "Multimodal Connection" header instead of "Direct Connection" when rendering transfer itineraries computed via the new OpenTripPlanner backend routing integration. |
 
 
 
