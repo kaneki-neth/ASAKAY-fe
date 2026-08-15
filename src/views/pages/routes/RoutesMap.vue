@@ -248,8 +248,8 @@ function updateStopsOnMap() {
 
         const isCurrentSelection = selectedStop.value?.id === stop.id
         const pinColor = isCurrentSelection ? '#ba1a1a' : '#7c3aed'
-        const pinSize = isCurrentSelection ? 38 : 26
-        const anchorSize = isCurrentSelection ? 19 : 13
+        const pinSize = isCurrentSelection ? 48 : 36
+        const anchorSize = isCurrentSelection ? 24 : 18
 
         const sm = L.marker([lat, lng], {
             icon: L.divIcon({
@@ -418,9 +418,9 @@ function updateRoutesOnMap() {
                 L.marker([parseFloat(stop.latitude), parseFloat(stop.longitude)], {
                     icon: L.divIcon({
                         className: 'custom-stop-marker',
-                        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="38px" height="38px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${pinColor}"/><circle cx="12" cy="9" r="6" fill="white"/><text x="12" y="9.5" fill="${pinColor}" font-size="8px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
-                        iconSize: [38, 38],
-                        iconAnchor: [19, 38]
+                        html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="48px" height="48px" style="filter: drop-shadow(0px 3px 4px rgba(0, 0, 0, 0.3));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="${pinColor}"/><circle cx="12" cy="9" r="6" fill="white"/><text x="12" y="9.5" fill="${pinColor}" font-size="8px" font-weight="bold" text-anchor="middle" dominant-baseline="central">${idx + 1}</text></svg>`,
+                        iconSize: [48, 48],
+                        iconAnchor: [24, 48]
                     })
                 }).addTo(highlightedRouteLayerGroup!)
                 .bindTooltip(stop.name)

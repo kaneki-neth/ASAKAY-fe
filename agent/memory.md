@@ -40,8 +40,8 @@
 | 2026-08-14 | Map Features | High | Enhanced Stop Pin Styling & Sizing | Redesigned Stop markers across all map views (Stops, Navigator, RouteForm, Routes, Dashboard) to use a distinct teardrop pin with a white circular core (scaled to 38px for main/sequence stops, and 26px for all stops overlay). Physical stops overlay pins show a bus front icon, while sequence/route stops display their sequence number inside. |
 | 2026-08-14 | Map Features | High | Map Explorer & Table Button Propagation | Created a full-page Map Explorer (/transport/routes/map) mapping stops/routes with a collapsible floating panel. Centers map on user's location on load. Added Map Explorer navigation button inside Routes, Vehicles, Vehicle Types, and Stops tables. Enabled filtering Stops table by Vehicle Types via an actions-slot MultiSelect dropdown. Fixed Map Explorer filtering reactivity and correctly computed implicit vehicle types for stops. Synced route selection click popup details with the dashboard, removed hover tooltips from map routes, and forced map redrawing when selecting the same route to ensure popups always reopen. |
 | 2026-08-14 | Refactoring | High | Reorganized Folder Directories | Moved non-vehicle pages (Navigator, Routes, RoutesMap, Stops) and services (routes, stops) out of `vehicles/` folder into their own dedicated domains (`navigator/`, `routes/`, `stops/`). Cleaned up unused typescript imports, declarations, and type errors to ensure successful building. |
-
-
+| 2026-08-16 | Map Features | High | Increased Stop Pin Sizes | Scaled sequence stop markers from 38px to 48px, and overlay physical stop markers from 26px to 36px across all maps (Dashboard, Navigator, RouteForm, Routes, RoutesMap, Stops). |
+| 2026-08-16 | Map Features | High | Arm-before-Set Map Location | Configured Navigator map click registration to require focusing/clicking Origin or Destination input field first. Added animated active indicator badges and colored highlight borders. Supported unselecting/disarming the active field via clicking the clear button (x) or clicking outside the inputs/map. |
 
 
 

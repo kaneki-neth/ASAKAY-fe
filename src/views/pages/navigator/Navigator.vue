@@ -22,6 +22,7 @@ const selectedItinerary = ref<any>(null)
 const origin = ref<{ lat: number, lng: number, name?: string } | null>(null)
 const destination = ref<{ lat: number, lng: number, name?: string } | null>(null)
 const shouldFocusDestination = ref(false)
+const activeInput = ref<'origin' | 'destination' | null>(null)
 
 const originSearchQuery = ref<any>(null)
 const destinationSearchQuery = ref<any>(null)
@@ -47,6 +48,7 @@ watch(destination, (newVal) => {
 watch(originSearchQuery, (newVal) => {
     if (!newVal) {
         origin.value = null
+        activeInput.value = null
         if (originMarker) {
             originMarker.remove()
             originMarker = null
@@ -60,6 +62,7 @@ watch(originSearchQuery, (newVal) => {
 watch(destinationSearchQuery, (newVal) => {
     if (!newVal) {
         destination.value = null
+        activeInput.value = null
         if (destMarker) {
             destMarker.remove()
             destMarker = null
@@ -103,6 +106,7 @@ function onSelectOrigin(event: any) {
     if (item && item.lat && item.lng) {
         setOrigin(item.lat, item.lng, item.display_name)
         mapInstance?.setView([item.lat, item.lng], 15)
+        activeInput.value = null
     }
 }
 
@@ -111,6 +115,7 @@ function onSelectDestination(event: any) {
     if (item && item.lat && item.lng) {
         setDestination(item.lat, item.lng, item.display_name)
         mapInstance?.setView([item.lat, item.lng], 15)
+        activeInput.value = null
     }
 }
 
@@ -156,7 +161,20 @@ const filteredAvailableRoutes = computed(() => {
     })
 })
 
+function handleDocumentClick(event: MouseEvent) {
+    if (!activeInput.value) return
+
+    const target = event.target as HTMLElement
+    const isInsideInput = target.closest('.p-autocomplete') || target.closest('.p-autocomplete-panel')
+    const isInsideMap = target.closest('.leaflet-container')
+
+    if (!isInsideInput && !isInsideMap) {
+        activeInput.value = null
+    }
+}
+
 onMounted(async () => {
+    document.addEventListener('click', handleDocumentClick)
     // Auto-collapse sidebar to maximize map space
     layoutState.staticMenuInactive = true
     initMap()
@@ -176,6 +194,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+    document.removeEventListener('click', handleDocumentClick)
     if (mapInstance) mapInstance.remove()
     // Restore sidebar layout state
     layoutState.staticMenuInactive = false
@@ -209,10 +228,12 @@ function initMap() {
         overlayStopsLayerGroup = L.layerGroup().addTo(mapInstance)
 
         mapInstance.on('click', (e: any) => {
-            if (!origin.value) {
+            if (activeInput.value === 'origin') {
                 setOrigin(e.latlng.lat, e.latlng.lng)
-            } else if (!destination.value) {
+                activeInput.value = null
+            } else if (activeInput.value === 'destination') {
                 setDestination(e.latlng.lat, e.latlng.lng)
+                activeInput.value = null
             }
         })
     } catch (error) {
@@ -294,9 +315,9 @@ function updateOverlayStops() {
         const sm = L.marker([lat, lng], {
             icon: L.divIcon({
                 className: 'custom-all-stop',
-                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="26px" height="26px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#7c3aed"/><circle cx="12" cy="9" r="5.5" fill="white"/><path d="M18 11V6c0-2.21-1.79-4-4-4h-4C7.79 2 6 3.79 6 6v5c-1.1 0-2 .9-2 2v7c0 1.1.9 2 2 2v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h6v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2zM9 5h6v2H9V5zm7 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8-6H8V8h8v2z" fill="#7c3aed" transform="translate(7, 4) scale(0.42)"/></svg>`,
-                iconSize: [26, 26],
-                iconAnchor: [13, 26]
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36px" height="36px" style="filter: drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.25));"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="#7c3aed"/><circle cx="12" cy="9" r="5.5" fill="white"/><path d="M18 11V6c0-2.21-1.79-4-4-4h-4C7.79 2 6 3.79 6 6v5c-1.1 0-2 .9-2 2v7c0 1.1.9 2 2 2v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h6v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1c1.1 0 2-.9 2-2v-7c0-1.1-.9-2-2-2zM9 5h6v2H9V5zm7 11c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-8 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm8-6H8V8h8v2z" fill="#7c3aed" transform="translate(7, 4) scale(0.42)"/></svg>`,
+                iconSize: [36, 36],
+                iconAnchor: [18, 36]
             })
         }).addTo(overlayStopsLayerGroup)
 
@@ -460,6 +481,7 @@ function resetPoints() {
     origin.value = null
     destination.value = null
     shouldFocusDestination.value = false
+    activeInput.value = null
     if (originMarker) originMarker.remove()
     if (destMarker) destMarker.remove()
     itineraries.value = []
@@ -849,9 +871,12 @@ function locateUser() {
                 <!-- Point Inputs -->
                 <div class="space-y-4">
                     <div class="space-y-1">
-                        <div class="flex items-center gap-1.5 mb-1">
-                            <span class="material-symbols-outlined text-primary text-[14px]" style="font-variation-settings: 'FILL' 1;">trip_origin</span>
-                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Origin</label>
+                        <div class="flex items-center justify-between mb-1">
+                            <div class="flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-primary text-[14px]" style="font-variation-settings: 'FILL' 1;">trip_origin</span>
+                                <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Origin</label>
+                            </div>
+                            <span v-if="activeInput === 'origin'" class="text-[9px] text-primary font-bold animate-pulse">Click map to set</span>
                         </div>
                         <AutoComplete 
                             v-model="originSearchQuery" 
@@ -860,9 +885,16 @@ function locateUser() {
                             placeholder="Search starting point..." 
                             @complete="searchOrigin" 
                             @item-select="onSelectOrigin"
+                            @focus="activeInput = 'origin'"
+                            @click="activeInput = 'origin'"
                             showClear
                             class="w-full"
-                            inputClass="w-full pl-3 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors"
+                            :inputClass="[
+                                'w-full pl-3 pr-4 py-2 text-sm transition-colors border rounded-lg focus:outline-none',
+                                activeInput === 'origin' 
+                                    ? 'border-primary bg-primary/5 ring-1 ring-primary/20' 
+                                    : 'bg-surface-container-low border-outline-variant focus:border-primary'
+                            ]"
                         />
                     </div>
 
@@ -873,9 +905,12 @@ function locateUser() {
                     </div>
 
                     <div class="space-y-1">
-                        <div class="flex items-center gap-1.5 mb-1">
-                            <span class="material-symbols-outlined text-error text-[14px]" style="font-variation-settings: 'FILL' 1;">location_on</span>
-                            <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Destination</label>
+                        <div class="flex items-center justify-between mb-1">
+                            <div class="flex items-center gap-1.5">
+                                <span class="material-symbols-outlined text-error text-[14px]" style="font-variation-settings: 'FILL' 1;">location_on</span>
+                                <label class="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block leading-none">Destination</label>
+                            </div>
+                            <span v-if="activeInput === 'destination'" class="text-[9px] text-error font-bold animate-pulse">Click map to set</span>
                         </div>
                         <AutoComplete 
                             v-model="destinationSearchQuery" 
@@ -884,9 +919,16 @@ function locateUser() {
                             placeholder="Search destination..." 
                             @complete="searchDestination" 
                             @item-select="onSelectDestination"
+                            @focus="activeInput = 'destination'"
+                            @click="activeInput = 'destination'"
                             showClear
                             class="w-full"
-                            inputClass="w-full pl-3 pr-4 py-2 text-sm bg-surface-container-low border border-outline-variant rounded-lg focus:outline-none focus:border-primary transition-colors"
+                            :inputClass="[
+                                'w-full pl-3 pr-4 py-2 text-sm transition-colors border rounded-lg focus:outline-none',
+                                activeInput === 'destination' 
+                                    ? 'border-error bg-error/5 ring-1 ring-error/20' 
+                                    : 'bg-surface-container-low border-outline-variant focus:border-primary'
+                            ]"
                         />
                     </div>
                 </div>
